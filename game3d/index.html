@@ -32,7 +32,7 @@ canvas{display:block}
 <div id="bar" style="display:none">
   <button id="btnPause">Pause</button>
   <button id="btnRestart">Restart</button>
-  <button id="btnNew">New arena</button>
+  <button id="btnNew">New game</button>
   <select id="selSpeed"><option>1×</option><option>2×</option><option>4×</option></select>
   <button id="btnDrive" disabled title="Designate a driver in Setup">🎮 Drive (H)</button>
   <button id="btnCam">Overview (Esc)</button>
@@ -40,7 +40,7 @@ canvas{display:block}
 </div>
 <canvas id="mm" width="200" height="200" style="display:none"></canvas>
 <div id="cards" style="display:none"></div>
-<div id="banner"><div class="box"><h1 id="bnTxt"></h1><button id="btnAgain">Play again</button><button id="btnNew2">New arena</button><button id="btnSetup2">⚙ Setup</button></div></div>
+<div id="banner"><div class="box"><h1 id="bnTxt"></h1><button id="btnAgain">Play again</button><button id="btnNew2">New game</button><button id="btnSetup2">⚙ Setup</button></div></div>
 <div id="hint" style="display:none">Click a tank or its stats card to lock on · 1-5 jump · Esc / Overview button returns · H drive · WASD move · mouse aim · click/Space fire</div>
 <script type="module">
 import * as THREE from 'three';
@@ -295,8 +295,8 @@ document.getElementById('btnPause').onclick = togglePause;
 document.getElementById('btnDrive').onclick = toggleDrive;
 document.getElementById('btnCam').onclick = () => setChase(-1);
 document.getElementById('btnRestart').onclick = () => rebuild();
-document.getElementById('btnNew').onclick = () => { seed = Math.floor(Math.random()*1e9); rebuild(); };
-document.getElementById('btnNew2').onclick = () => { seed = Math.floor(Math.random()*1e9); rebuild(); };
+document.getElementById('btnNew').onclick = () => { seed = Math.floor(Math.random()*1e9); backToSetup(); };
+document.getElementById('btnNew2').onclick = () => { seed = Math.floor(Math.random()*1e9); backToSetup(); };
 document.getElementById('btnAgain').onclick = () => rebuild();
 document.getElementById('btnSetup2').onclick = backToSetup;
 document.getElementById('selSpeed').onchange = e => { speedMult = [1,2,4][e.target.selectedIndex]; };
