@@ -409,6 +409,7 @@ function makeTank(i, spawn, brain){
 
 function newMatch(seed){
   match.seed = seed;
+  groundSeed = -1;   // force ground + obstacle sprites to rebuild for the fresh match
   const arena = generateArena(seed);
   match.obstacles = arena.obstacles;
   match.spawns = arena.spawns;
