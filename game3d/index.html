@@ -41,7 +41,7 @@ canvas{display:block}
 <canvas id="mm" width="200" height="200"></canvas>
 <div id="cards"></div>
 <div id="banner"><div class="box"><h1 id="bnTxt"></h1><button id="btnAgain">Play again</button><button id="btnNew2">New arena</button></div></div>
-<div id="hint">Click a tank for chase cam · 1-4 jump to tank · Esc overview · H drive · WASD move · mouse aim · click/Space fire</div>
+<div id="hint">Click a tank or its stats card to lock on · 1-4 jump · Esc / Overview button returns · H drive · WASD move · mouse aim · click/Space fire</div>
 <script type="module">
 import * as THREE from 'three';
 import { buildEnv, height as heightY } from './env.js';
@@ -61,9 +61,34 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xd9cbaa, 1800, 4200);
 const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 1, 9000);
-const OVERVIEW_POS = new THREE.Vector3(0, 470, 760);
-camera.position.copy(OVERVIEW_POS);
-camera.lookAt(0, 60, -320);
+// overview framing: base direction scaled at runtime so the full 1400x1400
+// arena fits the frustum at any window aspect
+const OV_TGT = new THREE.Vector3(0, 0, 0);
+const OV_POS = new THREE.Vector3(0, 850, 1200);
+const OV_DIR = OV_POS.clone().normalize();
+const OV_DIST = OV_POS.length();
+const OV_CORNERS = [[-700,-700],[700,-700],[-700,700],[700,700]];
+function fitOverview(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  let s = 1;
+  for (let i = 0; i < 14; i++){
+    OV_POS.copy(OV_DIR).multiplyScalar(OV_DIST * s);
+    camera.position.copy(OV_POS);
+    camera.lookAt(OV_TGT);
+    camera.updateMatrixWorld();
+    let ok = true;
+    for (const [cx, cz] of OV_CORNERS){
+      const v = new THREE.Vector3(cx, 0, cz).project(camera);
+      if (Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95){ ok = false; break; }
+    }
+    if (ok) break;
+    s *= 1.07;
+  }
+}
+fitOverview();
+const camTgt = OV_TGT.clone();
+camera.lookAt(camTgt);
 const sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
 sun.position.set(-420, 520, -260);
 sun.castShadow = true;
@@ -108,16 +133,19 @@ function newGame(s){
 const cardsEl = document.getElementById('cards');
 function buildCards(){
   cardsEl.innerHTML = '';
-  for (const t of match.tanks){
+  match.tanks.forEach((t, i) => {
     const d = document.createElement('div');
     d.className = 'card';
+    d.style.cursor = 'pointer';
+    d.title = 'Click to chase this tank';
+    d.onclick = () => setChase(i);
     d.innerHTML = `<div class="nm"><span class="dot" style="background:${t.css}"></span>${t.name}` +
       `<span class="badge" data-b></span></div><div class="br" data-br></div>` +
       `<div class="bar2 hp"><i data-hp></i></div><div class="bar2 en"><i data-en></i></div>` +
       `<div class="st" data-st></div>`;
     cardsEl.appendChild(d);
     t.card = d;
-  }
+  });
 }
 function updateCards(){
   for (const t of match.tanks){
@@ -256,17 +284,20 @@ function loop(){
   }
   fx.update(dt, match);
   for (const c of env.clouds){ c.position.x += dt*7; if (c.position.x > 3200) c.position.x = -3200; }
-  // camera
+  // camera: chase when locked, otherwise glide back to the overview framing
+  const k = 1 - Math.exp(-5*dt);
   if (chaseIdx >= 0 && match.tanks[chaseIdx].alive){
     const t = match.tanks[chaseIdx];
     const fx2 = Math.cos(t.heading), fz2 = Math.sin(t.heading);
     const desired = new THREE.Vector3(t.x - fx2*95, heightY(t.x, t.z) + 62, t.z - fz2*95);
-    const k = 1 - Math.exp(-5*dt);
     camera.position.lerp(desired, k);
-    camera.lookAt(t.x + fx2*35, heightY(t.x, t.z) + 16, t.z + fz2*35);
-  } else if (chaseIdx >= 0){
-    setChase(-1);
+    camTgt.lerp(new THREE.Vector3(t.x + fx2*35, heightY(t.x, t.z) + 16, t.z + fz2*35), k);
+  } else {
+    if (chaseIdx >= 0) setChase(-1);
+    camera.position.lerp(OV_POS, k);
+    camTgt.lerp(OV_TGT, k);
   }
+  camera.lookAt(camTgt);
   drawMinimap();
   cardT -= dt;
   if (cardT <= 0){ cardT = 0.15; updateCards(); }
@@ -276,7 +307,7 @@ function loop(){
 }
 loop();
 addEventListener('resize', () => {
-  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  fitOverview();
   renderer.setSize(innerWidth, innerHeight);
 });
 </script>
