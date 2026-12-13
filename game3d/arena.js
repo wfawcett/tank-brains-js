@@ -12,18 +12,23 @@ export function mulberry32(a){
   };
 }
 
-// 2D spawn coords (0..1400) mapped to world (x, z) centered on origin
-const SPAWNS2D = [[190, 190], [1210, 190], [190, 1210], [1210, 1210]];
-export function spawnWorld(i){
-  const [x, y] = SPAWNS2D[i];
-  return { x: x - HALF, z: y - HALF };
+// Spawns: n-gon around the arena center (first tank at the top), so 2–5
+// tanks all get fair, symmetric starting positions. World coords, origin-centered.
+const SPAWN_R = 520;
+export function spawnWorld(i, n = 4){
+  const a = -Math.PI/2 + (i / n) * Math.PI * 2;
+  return { x: Math.cos(a) * SPAWN_R, z: Math.sin(a) * SPAWN_R };
+}
+export function spawnList(n){
+  return Array.from({ length: n }, (_, i) => spawnWorld(i, n));
 }
 
 const OBSTACLE_COUNT = 14;
 
 // Deterministic obstacle layout: trees and rocks only (crates removed).
-export function genObstacles(seed){
+export function genObstacles(seed, spawns){
   const rnd = mulberry32(seed);
+  const sp = spawns || spawnList(4);
   const obs = [];
   let attempts = 0;
   while (obs.length < OBSTACLE_COUNT && attempts < 800){
@@ -33,7 +38,7 @@ export function genObstacles(seed){
     const r = type === 'tree' ? 26 + rnd()*14 : 30 + rnd()*26;
     const x = 90 + rnd()*(ARENA - 180) - HALF;
     const z = 90 + rnd()*(ARENA - 180) - HALF;
-    if (SPAWNS2D.some(([sx, sy]) => Math.hypot(x - (sx - HALF), z - (sy - HALF)) < 240)) continue;
+    if (sp.some(p => Math.hypot(x - p.x, z - p.z) < 200)) continue;
     if (obs.some(o => Math.hypot(x - o.x, z - o.z) < o.r + r + 75)) continue;
     obs.push({ type, r, x, z });
   }

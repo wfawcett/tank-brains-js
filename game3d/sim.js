@@ -1,5 +1,5 @@
-import { ARENA, HALF, spawnWorld, genObstacles } from './arena.js';
-import { DEFAULT_BRAINS, diff, clamp, dist, avoidObstacles } from './brains.js';
+import { ARENA, HALF, spawnList, genObstacles } from './arena.js';
+import { diff, clamp, dist, normAngle, avoidObstacles } from './brains.js';
 
 export const DT = 1/60;
 export const TANK_R = 20, MAX_SPEED = 150, ACCEL = 320;
@@ -14,6 +14,7 @@ export const TEAMS = [
   { name: 'Blue',   color: 0x4aa3e8, css: '#4aa3e8' },
   { name: 'Yellow', color: 0xf2c94c, css: '#f2c94c' },
   { name: 'Green',  color: 0x7ac74f, css: '#7ac74f' },
+  { name: 'Purple', color: 0xb56ee8, css: '#b56ee8' },
 ];
 
 function losBlocked(x0, z0, x1, z1, obstacles){
@@ -28,23 +29,27 @@ function losBlocked(x0, z0, x1, z1, obstacles){
   return false;
 }
 
-export function newMatch(seed, brainFactories = DEFAULT_BRAINS){
-  const obstacles = genObstacles(seed);
-  const tanks = TEAMS.map((team, i) => {
-    const sp = spawnWorld(i);
+// roster: [{ name, team (index into TEAMS), makeBrain: () => brainObj, human }]
+export function newMatch(seed, roster){
+  const spawns = spawnList(roster.length);
+  const obstacles = genObstacles(seed, spawns);
+  const tanks = roster.map((r, i) => {
+    const sp = spawns[i];
+    const team = TEAMS[r.team % TEAMS.length];
+    const toC = Math.atan2(-sp.z, -sp.x);                 // face center
     return {
-      id: i, name: team.name, css: team.css,
+      id: i, name: r.name || team.name, color: team.color, css: team.css,
       x: sp.x, z: sp.z,
-      heading: Math.atan2(-sp.z, -sp.x),       // face center
-      speed: 0, turretHeading: Math.atan2(-sp.z, -sp.x),
-      radarHeading: Math.atan2(-sp.z, -sp.x) + (i % 2 ? 1.2 : -1.2),
+      heading: toC,
+      speed: 0, turretHeading: toC,
+      radarHeading: toC + (i % 2 ? 1.2 : -1.2),
       health: HP_MAX, energy: ENERGY_MAX, cooldown: 0,
       alive: true, kills: 0, human: false, brainErrors: 0, impactCd: 0,
-      brain: brainFactories[i](),
+      brain: r.makeBrain ? r.makeBrain() : null,
       lastIntent: '', mesh: null, turret: null,
     };
   });
-  return { seed, obstacles, tanks, shells: [], time: 0, over: false, winner: null, fx: null };
+  return { seed, roster, obstacles, tanks, shells: [], time: 0, over: false, winner: null, fx: null };
 }
 
 function sense(st, s, obstacles){
@@ -97,6 +102,7 @@ function collide(s, st){
       const push = (minD - d)/2;
       s.x += dx/d*push; s.z += dz/d*push;
       t.x -= dx/d*push; t.z -= dz/d*push;
+      impactDamage(st, t, impact * 0.7);          // the rammed tank takes a share too
     }
   }
   if (impact > 0) impactDamage(st, s, impact);
@@ -162,7 +168,7 @@ export function step(st, humanInput){
       c.intent = 'you!';
     } else if (s.brain){
       try {
-        s.brain.tick(sensors, c, { diff, clamp, dist, normAngle: a => a, TAU: Math.PI*2 });
+        s.brain.tick(sensors, c, { diff, clamp, dist, normAngle, TAU: Math.PI*2 });
         avoidObstacles(sensors, c, { diff, clamp, dist });
       } catch (e){
         s.brainErrors++;

@@ -120,6 +120,135 @@ export function brainRusher(){
   };
 }
 
+// ---- AI-generated brains: distinct playstyles written for the setup garage ----
+
+export function brainSniper(){
+  let side = 1, flip = 0;
+  return {
+    name: 'Sniper',
+    tick(s, c, u){
+      const t = s.radar[0];
+      if (t){
+        const bearing = Math.atan2(t.z - s.z, t.x - s.x);
+        c.radarHeading = c.turretHeading = bearing;
+        flip -= s.dt;
+        if (flip <= 0){ side = -side; flip = 2 + Math.random()*2; }
+        if (t.distance < 190){                                 // too close — back off facing them
+          c.speed = -1; c.heading = bearing;
+        } else if (t.distance > 400){                          // close the gap
+          c.speed = 0.8; c.heading = bearing;
+        } else {                                               // stand-off range: strafe
+          c.heading = bearing + side * Math.PI/2;
+          c.speed = 0.45;
+        }
+        if (Math.abs(u.diff(bearing, s.turretHeading)) < 0.05 && t.distance < 460)
+          c.fire = 1;
+      } else {
+        c.radarHeading = s.radarHeading + 0.55;
+        c.speed = 0.5;
+        const wall = s.x < -HALF + 160 || s.x > HALF - 160 || s.z < -HALF + 160 || s.z > HALF - 160;
+        c.heading = wall ? Math.atan2(-s.z, -s.x) : s.heading + 0.3;
+      }
+    }
+  };
+}
+
+export function brainHitRun(){
+  let phase = 'approach', pt = 0;
+  return {
+    name: 'Hit & Run',
+    tick(s, c, u){
+      pt -= s.dt;
+      const t = s.radar[0];
+      if (!t){
+        phase = 'approach';
+        c.radarHeading = s.radarHeading + 0.6;
+        c.speed = 0.85;
+        const wall = s.x < -HALF + 150 || s.x > HALF - 150 || s.z < -HALF + 150 || s.z > HALF - 150;
+        c.heading = wall ? Math.atan2(-s.z, -s.x) : s.heading + 0.35;
+        return;
+      }
+      const bearing = Math.atan2(t.z - s.z, t.x - s.x);
+      c.radarHeading = c.turretHeading = bearing;
+      const aimed = Math.abs(u.diff(bearing, s.turretHeading)) < 0.09;
+      if (phase === 'approach'){
+        if (t.distance > 260){ c.speed = 1; c.heading = bearing; }
+        else { phase = 'fire'; pt = 1.2; }
+        if (aimed && t.distance < 380) c.fire = 0.9;
+      } else if (phase === 'fire'){
+        c.speed = 0.15; c.heading = bearing;                   // creep while shooting
+        if (aimed) c.fire = 1;
+        if (pt <= 0){ phase = 'retreat'; pt = 1.6; }
+      } else {                                                 // retreat, still facing them
+        c.speed = -1; c.heading = bearing;
+        if (aimed && t.distance > 300) c.fire = 0.6;
+        if (pt <= 0) phase = 'approach';
+      }
+    }
+  };
+}
+
+export function brainBerserker(){
+  return {
+    name: 'Berserker',
+    tick(s, c, u){
+      const t = s.radar[0];
+      if (t){
+        const bearing = Math.atan2(t.z - s.z, t.x - s.x);
+        c.radarHeading = c.turretHeading = bearing;
+        c.speed = 1;                                           // always charging
+        c.heading = bearing;
+        if (Math.abs(u.diff(bearing, s.turretHeading)) < 0.15) c.fire = 1;
+        c.intent = 'CHARGE ' + t.name;
+      } else {
+        c.radarHeading = s.radarHeading + 0.65;
+        c.speed = 0.95;
+        const wall = s.x < -HALF + 140 || s.x > HALF - 140 || s.z < -HALF + 140 || s.z > HALF - 140;
+        c.heading = wall ? Math.atan2(-s.z, -s.x) : s.heading + 0.3;
+      }
+    }
+  };
+}
+
+export function brainAmbusher(){
+  return {
+    name: 'Ambusher',
+    tick(s, c, u){
+      const t = s.radar[0];
+      if (t){
+        const bearing = Math.atan2(t.z - s.z, t.x - s.x);
+        c.radarHeading = c.turretHeading = bearing;
+        if (t.distance > 150){ c.speed = 1; c.heading = bearing; }        // lunged!
+        else { c.speed = 0.5; c.heading = bearing + Math.PI/2; }          // side-step
+        if (Math.abs(u.diff(bearing, s.turretHeading)) < 0.1) c.fire = 1;
+        return;
+      }
+      // no contact: slip beside the nearest rock/tree and sweep for targets
+      const near = s.near || [];
+      if (!near.length){
+        c.radarHeading = s.radarHeading + 0.5;
+        c.speed = 0.6;
+        c.heading = s.heading + 0.35;
+        return;
+      }
+      const o = near[0];
+      const stand = Math.atan2(-o.z, -o.x);                    // obstacle side facing the center
+      const px = o.x + Math.cos(stand) * (o.r + 46);
+      const pz = o.z + Math.sin(stand) * (o.r + 46);
+      if (u.dist(s.x, s.z, px, pz) > 60){
+        c.speed = 0.8;
+        c.heading = Math.atan2(pz - s.z, px - s.x);
+        c.radarHeading = s.heading;
+      } else {
+        c.speed = 0;
+        c.heading = Math.atan2(-s.z, -s.x);                    // face the middle, wait
+        c.radarHeading = s.radarHeading + 0.8;                 // wide sweep
+        c.turretHeading = s.radarHeading;                      // gun follows the sweep
+      }
+    }
+  };
+}
+
 // Shared avoidance: steer around the nearest obstacle ahead, slow when close.
 // Applied to AI tanks only (human driver keeps full control).
 export function avoidObstacles(s, c, u){
@@ -145,3 +274,79 @@ export function avoidObstacles(s, c, u){
 
 export const ARENA = 1400, HALF = 700;
 export const DEFAULT_BRAINS = [brainSeekDestroy, brainCamper, brainDodger, brainRusher];
+
+// ---- brain registry: what the setup garage offers ----
+export const BRAIN_LIB = [
+  { key: 'b:seek',      name: 'Seek & Destroy', tag: 'Built-in', factory: brainSeekDestroy },
+  { key: 'b:camper',    name: 'Camper',         tag: 'Built-in', factory: brainCamper },
+  { key: 'b:dodger',    name: 'Dodger',         tag: 'Built-in', factory: brainDodger },
+  { key: 'b:rusher',    name: 'Rusher',         tag: 'Built-in', factory: brainRusher },
+  { key: 'g:sniper',    name: 'Sniper',         tag: 'AI-generated', factory: brainSniper,
+    desc: 'Keeps its distance, strafes and snipes with full-power shots' },
+  { key: 'g:hitrun',    name: 'Hit & Run',      tag: 'AI-generated', factory: brainHitRun,
+    desc: 'Closes in, empties a volley, reverses out, repeats' },
+  { key: 'g:berserker', name: 'Berserker',      tag: 'AI-generated', factory: brainBerserker,
+    desc: 'Charges the nearest enemy and rams — impacts hurt both ways' },
+  { key: 'g:ambusher',  name: 'Ambusher',       tag: 'AI-generated', factory: brainAmbusher,
+    desc: 'Hides beside rocks and trees, then lunges when contact appears' },
+];
+
+// ---- user-created brains + recently used, persisted in localStorage ----
+const LS_CUSTOM = 'tankbattle3d.customBrains';
+const LS_RECENT = 'tankbattle3d.recentBrains';
+
+export function loadCustoms(){
+  try { return JSON.parse(localStorage.getItem(LS_CUSTOM)) || {}; } catch { return {}; }
+}
+export function saveCustoms(map){
+  try { localStorage.setItem(LS_CUSTOM, JSON.stringify(map)); } catch {}
+}
+export function loadRecent(){
+  try { return JSON.parse(localStorage.getItem(LS_RECENT)) || []; } catch { return []; }
+}
+export function pushRecent(key){
+  try {
+    const r = loadRecent().filter(k => k !== key);
+    r.unshift(key);
+    localStorage.setItem(LS_RECENT, JSON.stringify(r.slice(0, 8)));
+  } catch {}
+}
+
+// Compile user code; must define `const brain = { name, tick(s, c, u){...} }`.
+export function compileCustom(code){
+  const fn = new Function(code + '\nreturn typeof brain !== "undefined" ? brain : null;');
+  const b = fn();
+  if (!b || typeof b.tick !== 'function')
+    throw new Error('Code must define a `brain` object with a tick(sensors, command, utils) method.');
+  if (!b.name) b.name = 'Custom';
+  return b;
+}
+
+export const BRAIN_TEMPLATE = `// Your brain — you are the engineer!
+// sensors: { t, dt, health, energy, speed, x, z, heading, turretHeading, radarHeading,
+//            arena:{width,height}, self:{id,name,color},
+//            radar:[{ id, name, x, z, distance, heading, health }],  // nearest first (FOV/range limited)
+//            near:[{ x, z, r, distance, bearing }] }                 // obstacles within ~220px, nearest first
+// command: mutate → { speed(-1..1), heading(rad|null), turretHeading(rad|null),
+//                     radarHeading(rad|null), fire(0..1 power), intent(string) }
+// utils: u.diff(a,b), u.clamp(v,a,b), u.dist(ax,az,bx,bz), u.normAngle(a), u.TAU
+// note: obstacle avoidance is applied on top of your brain automatically.
+const brain = {
+  name: 'My Brain',
+  tick(s, c, u){
+    const t = s.radar[0];                       // nearest visible enemy (or undefined)
+    if (t){
+      c.turretHeading = c.radarHeading = t.heading;
+      c.heading = Math.atan2(s.z - t.z, s.x - t.x);   // back away while facing them
+      c.speed = -0.8;
+      if (Math.abs(u.diff(t.heading, s.turretHeading)) < 0.1) c.fire = 0.9;
+      c.intent = 'kiting ' + t.name;
+    } else {
+      c.radarHeading = s.radarHeading + 0.6;    // sweep for enemies
+      c.speed = 0.7;
+      c.heading = Math.atan2(-s.z, -s.x);       // patrol toward the center
+      c.intent = 'patrolling';
+    }
+  }
+};
+`;

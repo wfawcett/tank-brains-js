@@ -29,27 +29,29 @@ canvas{display:block}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head><body>
-<div id="bar">
+<div id="bar" style="display:none">
   <button id="btnPause">Pause</button>
   <button id="btnRestart">Restart</button>
   <button id="btnNew">New arena</button>
   <select id="selSpeed"><option>1×</option><option>2×</option><option>4×</option></select>
-  <button id="btnDrive">Drive Tank 2 (H)</button>
+  <button id="btnDrive" disabled title="Designate a driver in Setup">🎮 Drive (H)</button>
   <button id="btnCam">Overview (Esc)</button>
   <span id="chip"></span>
 </div>
-<canvas id="mm" width="200" height="200"></canvas>
-<div id="cards"></div>
-<div id="banner"><div class="box"><h1 id="bnTxt"></h1><button id="btnAgain">Play again</button><button id="btnNew2">New arena</button></div></div>
-<div id="hint">Click a tank or its stats card to lock on · 1-4 jump · Esc / Overview button returns · H drive · WASD move · mouse aim · click/Space fire</div>
+<canvas id="mm" width="200" height="200" style="display:none"></canvas>
+<div id="cards" style="display:none"></div>
+<div id="banner"><div class="box"><h1 id="bnTxt"></h1><button id="btnAgain">Play again</button><button id="btnNew2">New arena</button><button id="btnSetup2">⚙ Setup</button></div></div>
+<div id="hint" style="display:none">Click a tank or its stats card to lock on · 1-5 jump · Esc / Overview button returns · H drive · WASD move · mouse aim · click/Space fire</div>
 <script type="module">
 import * as THREE from 'three';
 import { buildEnv, height as heightY } from './env.js';
 import { buildProps } from './props.js';
-import { buildObstacles, spawnWorld } from './arena.js';
+import { buildObstacles } from './arena.js';
 import { makeTank, headingToRotY } from './tanks.js';
 import { buildEffects } from './effects.js';
-import { newMatch, step, DT, TIME_LIMIT } from './sim.js';
+import { newMatch, step, DT, TIME_LIMIT, TEAMS } from './sim.js';
+import { BRAIN_LIB, loadCustoms, compileCustom, pushRecent } from './brains.js';
+import { initGarage, garageShow, getRoster, getDriverIdx } from './setup.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setSize(innerWidth, innerHeight);
@@ -104,18 +106,30 @@ const fx = buildEffects(scene);
 
 // ---- match state ----
 let seed = 12345, match = null, paused = false, speedMult = 1, acc = 0;
-let driveMode = false, chaseIdx = -1;
+let phase = 'setup', driveMode = false, chaseIdx = -1;
 const humanInput = { throttle: 0, turn: 0, aim: null, fire: false };
 const keys = {};
 
-function newGame(s){
-  seed = s;
+function brainFactoryFor(entry){
+  const lib = BRAIN_LIB.find(b => b.key === entry.brainKey);
+  if (lib) return lib.factory;
+  const c = loadCustoms()[entry.brainKey];
+  if (c) return () => { try { return compileCustom(c.code); } catch { return BRAIN_LIB[0].factory(); } };
+  return BRAIN_LIB[0].factory;
+}
+
+function rebuild(){
   if (match) for (const t of match.tanks) scene.remove(t.mesh);
   if (match && match.obstacleGroup) scene.remove(match.obstacleGroup);
-  match = newMatch(seed);
+  match = newMatch(seed, getRoster().map(r => ({
+    name: r.name.trim() || TEAMS[r.team].name,
+    team: r.team,
+    makeBrain: brainFactoryFor(r),
+  })));
   match.fx = fx;
   fx.reset();
-  match.tanks[1].human = driveMode;
+  const di = getDriverIdx();
+  if (di >= 0 && match.tanks[di]) match.tanks[di].human = driveMode;
   match.obstacleGroup = buildObstacles(scene, match.obstacles);
   for (const t of match.tanks){
     const { group, turret } = makeTank(t.color);
@@ -127,6 +141,47 @@ function newGame(s){
   acc = 0; chaseIdx = -1;
   document.getElementById('banner').style.display = 'none';
   buildCards();
+}
+
+const HUD_IDS = ['bar', 'mm', 'cards', 'hint'];
+function setHudVisible(v){
+  for (const id of HUD_IDS) document.getElementById(id).style.display = v ? '' : 'none';
+}
+
+function startBattle(){
+  phase = 'battle';
+  driveMode = false;
+  for (const r of getRoster()) pushRecent(r.brainKey);
+  garageShow(false);
+  setHudVisible(true);
+  rebuild();
+  updateDriveBtn();
+}
+
+function backToSetup(){
+  phase = 'setup';
+  driveMode = false;
+  garageShow(true);
+  setHudVisible(false);
+  document.getElementById('banner').style.display = 'none';
+  rebuild();
+  updateDriveBtn();
+}
+
+function updateDriveBtn(){
+  const b = document.getElementById('btnDrive');
+  const di = getDriverIdx();
+  if (phase === 'battle' && di >= 0 && match && match.tanks[di]){
+    b.disabled = false;
+    b.title = 'Take / hand back manual control';
+    b.textContent = `${driveMode ? '🤖 Auto' : '🎮 Drive'} ${match.tanks[di].name} (H)`;
+    b.classList.toggle('on', driveMode);
+  } else {
+    b.disabled = true;
+    b.title = 'Designate a driver in Setup (🎮 on a tank row)';
+    b.textContent = '🎮 Drive (H)';
+    b.classList.remove('on');
+  }
 }
 
 // ---- cards ----
@@ -191,10 +246,14 @@ function drawMinimap(){
 // ---- input ----
 addEventListener('keydown', e => {
   keys[e.code] = true;
+  if (phase !== 'battle') return;
   if (e.code === 'KeyP') togglePause();
   if (e.code === 'KeyH') toggleDrive();
   if (e.code === 'Escape') setChase(-1);
-  if (/^Digit[1-4]$/.test(e.code)) setChase(+e.code.slice(5) - 1);
+  if (/^Digit[1-5]$/.test(e.code)){
+    const i = +e.code.slice(5) - 1;
+    if (match && i < match.tanks.length) setChase(i);
+  }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 const mouse = new THREE.Vector2();
@@ -221,10 +280,12 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; humanInp
 
 function togglePause(){ paused = !paused; document.getElementById('btnPause').textContent = paused ? 'Play' : 'Pause'; }
 function toggleDrive(){
+  const di = getDriverIdx();
+  if (phase !== 'battle' || di < 0 || !match.tanks[di]) return;
   driveMode = !driveMode;
-  document.getElementById('btnDrive').classList.toggle('on', driveMode);
-  match.tanks[1].human = driveMode;
+  match.tanks[di].human = driveMode;
   if (!driveMode) humanInput.fire = false;
+  updateDriveBtn();
 }
 function setChase(i){
   chaseIdx = i;
@@ -233,20 +294,29 @@ function setChase(i){
 document.getElementById('btnPause').onclick = togglePause;
 document.getElementById('btnDrive').onclick = toggleDrive;
 document.getElementById('btnCam').onclick = () => setChase(-1);
-document.getElementById('btnRestart').onclick = () => newGame(seed);
-document.getElementById('btnNew').onclick = () => newGame(Math.floor(Math.random()*1e9));
-document.getElementById('btnNew2').onclick = () => newGame(Math.floor(Math.random()*1e9));
-document.getElementById('btnAgain').onclick = () => newGame(seed);
+document.getElementById('btnRestart').onclick = () => rebuild();
+document.getElementById('btnNew').onclick = () => { seed = Math.floor(Math.random()*1e9); rebuild(); };
+document.getElementById('btnNew2').onclick = () => { seed = Math.floor(Math.random()*1e9); rebuild(); };
+document.getElementById('btnAgain').onclick = () => rebuild();
+document.getElementById('btnSetup2').onclick = backToSetup;
 document.getElementById('selSpeed').onchange = e => { speedMult = [1,2,4][e.target.selectedIndex]; };
 
-// ---- loop ----
-newGame(seed);
+// ---- garage + loop ----
+initGarage({
+  onBattle: startBattle,
+  onPreview: () => { if (phase === 'setup') rebuild(); },
+  onSeed: s => { seed = s; if (phase === 'setup') rebuild(); },
+  getSeed: () => seed,
+});
+garageShow(true);
+rebuild();                                  // preview tanks parked in the scene
+updateDriveBtn();
 const clock = new THREE.Clock();
 const chip = document.getElementById('chip');
 let cardT = 0;
 function loop(){
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (!paused && !match.over){
+  if (phase === 'battle' && !paused && !match.over){
     acc += dt*speedMult;
     let n = 0;
     while (acc >= DT && n < 8){
@@ -264,7 +334,7 @@ function loop(){
     }
     if (n >= 8) acc = 0;
   }
-  if (match.over && document.getElementById('banner').style.display !== 'grid'){
+  if (phase === 'battle' && match.over && document.getElementById('banner').style.display !== 'grid'){
     document.getElementById('bnTxt').textContent = match.winner ? `🏆 ${match.winner.name} wins!` : '💥 Draw!';
     document.getElementById('banner').style.display = 'grid';
   }
@@ -298,10 +368,12 @@ function loop(){
     camTgt.lerp(OV_TGT, k);
   }
   camera.lookAt(camTgt);
-  drawMinimap();
-  cardT -= dt;
-  if (cardT <= 0){ cardT = 0.15; updateCards(); }
-  chip.textContent = `seed ${match.seed} · t ${Math.floor(match.time)}s / ${TIME_LIMIT}s`;
+  if (phase === 'battle'){
+    drawMinimap();
+    cardT -= dt;
+    if (cardT <= 0){ cardT = 0.15; updateCards(); }
+    chip.textContent = `seed ${match.seed} · t ${Math.floor(match.time)}s / ${TIME_LIMIT}s`;
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
