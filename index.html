@@ -596,7 +596,7 @@ function killTank(victim, killerId){
     const sp = 80 + Math.random()*260;
     match.particles.push({ x:victim.x, y:victim.y, z:10+Math.random()*20,
       vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, vz:120+Math.random()*200,
-      r:4+Math.random()*6, color: i%3===0 ? '#ff5722' : (i%3===1 ? '#ffc107' : '#795548'),
+      r:4+Math.random()*6, color: i%3===0 ? '#e8632c' : (i%3===1 ? '#f2a33c' : '#6b5a44'),
       ttl:0.6+Math.random()*0.5, maxTtl:1.1, type:'debris' });
   }
   match.particles.push({ x:victim.x, y:victim.y, z:20, vx:0, vy:0, vz:0, r:8, color:'#fff', ttl:0.3, maxTtl:0.3, type:'ring' });
@@ -608,6 +608,7 @@ function killTank(victim, killerId){
 }
 
 function explode(x, y, scale){
+  bakeCrater(x, y, scale);
   for (let i = 0; i < 10*scale; i++){
     const a = Math.random()*TAU;
     const sp = 60 + Math.random()*180*scale;
@@ -623,6 +624,11 @@ function updateParticles(){
     if (p.ttl <= 0){ match.particles.splice(i,1); continue; }
     if (p.type === 'ring'){ p.r += 280*DT; continue; }
     p.x += p.vx*DT; p.y += p.vy*DT; p.z += p.vz*DT;
+    if (p.type === 'smoke'){            // buoyant, expands as it rises
+      p.vz *= 1 - 1.2*DT;
+      p.r += 7*DT;
+      continue;
+    }
     p.vz -= 500*DT; // gravity
     if (p.z < 0){ p.z = 0; p.vz *= -0.3; p.vx *= 0.7; p.vy *= 0.7; }
   }
@@ -679,7 +685,7 @@ function stepSim(){
         const bx = t.x - Math.cos(t.heading)*18, by = t.y - Math.sin(t.heading)*18;
         match.particles.push({ x:bx+(Math.random()-0.5)*10, y:by+(Math.random()-0.5)*10, z:2,
           vx:(Math.random()-0.5)*30, vy:(Math.random()-0.5)*30, vz:20+Math.random()*30,
-          r:4+Math.random()*3, color:'#c9b896', ttl:0.4+Math.random()*0.2, maxTtl:0.6, type:'dust' });
+          r:4+Math.random()*3, color:'#c8b184', ttl:0.4+Math.random()*0.2, maxTtl:0.6, type:'dust' });
       }
     }
   }
@@ -695,7 +701,7 @@ function stepSim(){
         t.smokeTimer = 0.3;
         match.particles.push({ x:t.x+(Math.random()-0.5)*8, y:t.y+(Math.random()-0.5)*8, z:12,
           vx:(Math.random()-0.5)*15, vy:(Math.random()-0.5)*15, vz:40+Math.random()*30,
-          r:6+Math.random()*4, color:'#666', ttl:1.2+Math.random()*0.6, maxTtl:1.8, type:'smoke' });
+          r:6+Math.random()*4, color:'#5c564c', ttl:1.2+Math.random()*0.6, maxTtl:1.8, type:'smoke' });
       }
     }
   }
@@ -747,6 +753,482 @@ const ISO_COS = Math.cos(Math.PI/6);  // 0.866
 const ISO_SIN = Math.sin(Math.PI/6);  // 0.5
 let view = { scale:1, offX:0, offY:0 };
 
+/* ============================================================
+   PROCEDURAL TERRAIN & SPRITES — all generated at boot into
+   offscreen canvases. No external assets, no dependencies.
+   Sun from upper-left; shadows fall to the lower-right.
+   ============================================================ */
+const SPR = 3;                  // sprite pixels per world unit
+const GROUND_RES = 1024;        // ground texture resolution
+let groundCanvas = null, groundCtx = null, groundSeed = -1;
+const tankSprites = [];         // [team] -> { hull, turret, wreck }
+
+function mkCanvas(w, h){
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
+  return c;
+}
+// lighten (f > 1) or darken (f < 1) a #rrggbb colour
+function shade(hex, f){
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((n & 255) * f));
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+// five-pointed star: builds the path, fills when `fill` is given
+function drawStar(c, x, y, r, fill){
+  c.beginPath();
+  for (let i = 0; i < 10; i++){
+    const a = -Math.PI/2 + i*Math.PI/5;
+    const rr = i % 2 ? r*0.42 : r;
+    const px = x + Math.cos(a)*rr, py = y + Math.sin(a)*rr;
+    i ? c.lineTo(px, py) : c.moveTo(px, py);
+  }
+  c.closePath();
+  if (fill){ c.fillStyle = fill; c.fill(); }
+}
+// smooth multi-octave value noise in [0,1]
+function makeNoise(rnd, cells){
+  const g = [];
+  for (let i = 0; i <= cells; i++){ g[i] = []; for (let j = 0; j <= cells; j++) g[i][j] = rnd(); }
+  return (x, y) => {
+    x = clamp(x, 0, 0.9999); y = clamp(y, 0, 0.9999);
+    const fx = x*cells, fy = y*cells;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy);
+    const tx = fx-x0, ty = fy-y0;
+    const sx = tx*tx*(3-2*tx), sy = ty*ty*(3-2*ty);
+    const a = g[x0][y0], b = g[x0+1][y0], c = g[x0][y0+1], d = g[x0+1][y0+1];
+    return a + (b-a)*sx + (c-a)*sy + (a-b-c+d)*sx*sy;
+  };
+}
+function buildGround(){
+  const G = GROUND_RES, k = G / W;
+  const rnd = mulberry32(match.seed * 7 + 13);
+  groundCanvas = mkCanvas(G, G);
+  const g = groundCanvas.getContext('2d');
+  // sand base: fbm colour stretched into wind streaks
+  const N = 256;
+  const n1 = makeNoise(rnd, 5), n2 = makeNoise(rnd, 11), n3 = makeNoise(rnd, 29);
+  const nc = mkCanvas(N, N), nx = nc.getContext('2d');
+  const img = nx.createImageData(N, N);
+  for (let y = 0; y < N; y++){
+    for (let x = 0; x < N; x++){
+      const u = x / N, v = y / N;
+      const streak = n1(u*0.35, v*1.7)*0.5 + n2(u, v)*0.35 + n3(u*1.3, v*1.3)*0.15;
+      const t = clamp((streak - 0.25) * 1.7, 0, 1);
+      const i = (y * N + x) * 4;
+      img.data[i] = 184 + t*48; img.data[i+1] = 162 + t*44; img.data[i+2] = 110 + t*40;
+      img.data[i+3] = 255;
+    }
+  }
+  nx.putImageData(img, 0, 0);
+  g.drawImage(nc, 0, 0, G, G);
+  // pebble speckle
+  for (let i = 0; i < 5200; i++){
+    const x = rnd()*G, y = rnd()*G, s = rnd() < 0.85 ? 1 : 2;
+    g.fillStyle = rnd() < 0.5 ? 'rgba(118,98,64,0.16)' : 'rgba(242,228,188,0.18)';
+    g.fillRect(x, y, s, s);
+  }
+  // dry grass tufts scattered across the sand
+  g.lineWidth = 1;
+  for (let i = 0; i < 70; i++){
+    const x = rnd()*G, y = rnd()*G;
+    for (let b = 0; b < 5; b++){
+      g.strokeStyle = rnd() < 0.5 ? 'rgba(152,134,82,0.50)' : 'rgba(112,106,64,0.45)';
+      const a = -Math.PI/2 + (b-2)*0.35 + (rnd()-0.5)*0.3;
+      const len = (3 + rnd()*5) * k;
+      g.beginPath(); g.moveTo(x, y);
+      g.lineTo(x + Math.cos(a)*len, y + Math.sin(a)*len); g.stroke();
+    }
+  }
+  // wind-blown sand ripples
+  g.lineWidth = 2.2*k;
+  for (let y = 0; y < G; y += 14*k){
+    g.strokeStyle = 'rgba(109,92,60,0.055)';
+    g.beginPath();
+    for (let x = 0; x <= G; x += 8*k){
+      const yy = y + Math.sin(x*0.012/k + y*0.05/k)*4*k;
+      x === 0 ? g.moveTo(x, yy) : g.lineTo(x, yy);
+    }
+    g.stroke();
+    g.strokeStyle = 'rgba(255,240,200,0.045)';
+    g.beginPath();
+    for (let x = 0; x <= G; x += 8*k){
+      const yy = y - 2*k + Math.sin(x*0.012/k + y*0.05/k)*4*k;
+      x === 0 ? g.moveTo(x, yy) : g.lineTo(x, yy);
+    }
+    g.stroke();
+  }
+  // soft cloud-shadow mottling
+  for (let i = 0; i < 9; i++){
+    const x = rnd()*G, y = rnd()*G, r = (140 + rnd()*260)*k;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(96,84,54,0.15)');
+    gr.addColorStop(1, 'rgba(96,84,54,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  // winding dirt tracks with tyre ruts
+  for (let p = 0; p < 3; p++){
+    const pts = [];
+    let x = p === 0 ? -40 : rnd()*W, y = p === 0 ? rnd()*H : -40;
+    let dir = p === 0 ? 0 : Math.PI/2;
+    while (x < W + 60 && y < H + 60){
+      pts.push({ x, y });
+      dir += (rnd() - 0.5) * 0.9;
+      x += Math.cos(dir) * 46; y += Math.sin(dir) * 46;
+    }
+    const path = (wd, col, al) => {
+      g.strokeStyle = col; g.globalAlpha = al; g.lineWidth = wd*k;
+      g.lineCap = g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(pts[0].x*k, pts[0].y*k);
+      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x*k, pts[i].y*k);
+      g.stroke(); g.globalAlpha = 1;
+    };
+    path(52, '#b49b6d', 0.35); path(34, '#ab9265', 0.55); path(20, '#a08757', 0.7);
+    g.fillStyle = 'rgba(110,90,56,0.5)';
+    for (let i = 1; i < pts.length; i++){
+      const a = pts[i-1], b = pts[i];
+      const ang = Math.atan2(b.y-a.y, b.x-a.x);
+      const ox = Math.cos(ang + Math.PI/2), oy = Math.sin(ang + Math.PI/2);
+      for (const off of [-6, 6]){
+        g.save();
+        g.translate(b.x*k + ox*off*k, b.y*k + oy*off*k); g.rotate(ang);
+        g.fillRect(-4*k, -1.2*k, 8*k, 2.4*k);
+        g.restore();
+      }
+    }
+  }
+  // edge wear
+  g.strokeStyle = 'rgba(70,58,36,0.30)'; g.lineWidth = 30*k; g.strokeRect(0, 0, G, G);
+  // baked obstacle shadows (static scenery)
+  for (const o of match.obstacles){
+    const h = o.type === 'tree' ? o.r*1.15 : o.r*0.7;
+    const sx = (o.x + h*0.55)*k, sy = (o.y + h*0.38)*k;
+    const rr = Math.max(o.r*1.05, o.r*0.72)*k;
+    const gr = g.createRadialGradient(sx, sy, 0, sx, sy, rr);
+    gr.addColorStop(0, 'rgba(40,32,18,0.32)');
+    gr.addColorStop(0.7, 'rgba(40,32,18,0.18)');
+    gr.addColorStop(1, 'rgba(40,32,18,0)');
+    g.save();
+    g.translate(sx, sy); g.scale(o.r*1.05/(rr/k), o.r*0.72/(rr/k)); g.translate(-sx, -sy);
+    g.fillStyle = gr; g.beginPath(); g.arc(sx, sy, rr, 0, TAU); g.fill();
+    g.restore();
+  }
+  groundCtx = g;
+  groundSeed = match.seed;
+}
+// burn decal, baked into the ground when a tank dies
+function bakeScorch(x, y){
+  if (!groundCtx) return;
+  const k = GROUND_RES / W, g = groundCtx;
+  const gr = g.createRadialGradient(x*k, y*k, 0, x*k, y*k, 44*k);
+  gr.addColorStop(0, 'rgba(22,16,9,0.55)');
+  gr.addColorStop(0.6, 'rgba(30,22,12,0.28)');
+  gr.addColorStop(1, 'rgba(30,22,12,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(x*k, y*k, 44*k, 0, TAU); g.fill();
+}
+// press tread marks into the ground texture under moving tanks
+function bakeTreads(){
+  if (!groundCtx) return;
+  const k = GROUND_RES / W, g = groundCtx;
+  for (const t of match.tanks){
+    if (!t.alive || Math.abs(t.speed) < 30) continue;
+    const ca = Math.cos(t.heading), sa = Math.sin(t.heading);
+    for (const off of [-12.5, 12.5]){
+      const x = t.x - ca*10 - sa*off, y = t.y - sa*10 + ca*off;
+      g.save();
+      g.translate(x*k, y*k); g.rotate(t.heading);
+      g.fillStyle = 'rgba(92,74,46,0.16)';
+      g.fillRect(-3.5*k, -2.4*k, 7*k, 4.8*k);
+      g.restore();
+    }
+  }
+}
+// small impact crater decal where a shell lands
+function bakeCrater(x, y, scale){
+  if (!groundCtx) return;
+  const k = GROUND_RES / W, g = groundCtx;
+  const r = (15 + Math.random()*9) * scale;
+  const gr = g.createRadialGradient(x*k, y*k, 0, x*k, y*k, r*k);
+  gr.addColorStop(0, 'rgba(50,38,22,0.50)');
+  gr.addColorStop(0.65, 'rgba(82,66,40,0.25)');
+  gr.addColorStop(1, 'rgba(82,66,40,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(x*k, y*k, r*k, 0, TAU); g.fill();
+}
+
+// ---- obstacle sprites (origin = ground contact point, bottom-centre) ----
+function palmSprite(o, rnd){
+  const r = o.r, H = r*2.4, wid = r*3.6;
+  const cv = mkCanvas(wid*SPR, (H*1.5 + r*0.3)*SPR), c = cv.getContext('2d');
+  c.scale(SPR, SPR); c.translate(wid/2, H*1.5);
+  c.lineJoin = c.lineCap = 'round';
+  // trunk: curved, ringed
+  const tx = r*0.18;
+  c.strokeStyle = '#7a5c3a'; c.lineWidth = r*0.22;
+  c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(tx*0.4, -H*0.55, tx, -H*0.92); c.stroke();
+  c.strokeStyle = 'rgba(60,42,24,0.55)'; c.lineWidth = 1;
+  for (let i = 1; i < 7; i++){
+    const t = i/7, yy = -H*0.92*t, xx = tx*t*t;
+    c.beginPath(); c.arc(xx, yy, r*0.13 - i*0.008, 0.2, Math.PI - 0.2); c.stroke();
+  }
+  // fronds: arched tapered blades
+  const topX = tx, topY = -H*0.92;
+  for (let i = 0; i < 9; i++){
+    const a = -Math.PI/2 + (i - 4)*0.42 + (rnd()-0.5)*0.15;
+    const len = r*(1.05 + rnd()*0.5);
+    const ex = topX + Math.cos(a)*len, ey = topY + Math.sin(a)*len*0.75 + len*0.28;
+    const mx = topX + Math.cos(a)*len*0.55, my = topY + Math.sin(a)*len*0.5 - len*0.22;
+    c.fillStyle = i % 2 ? '#5d7a41' : '#6f8f4e';
+    c.beginPath();
+    c.moveTo(topX, topY);
+    c.quadraticCurveTo(mx, my, ex, ey);
+    c.quadraticCurveTo(mx + Math.cos(a+Math.PI/2)*r*0.30, my + Math.sin(a+Math.PI/2)*r*0.30, topX, topY);
+    c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(38,52,24,0.5)'; c.lineWidth = 0.8; c.stroke();
+    c.strokeStyle = 'rgba(30,44,20,0.45)'; c.lineWidth = 0.7;   // midrib
+    c.beginPath(); c.moveTo(topX, topY); c.quadraticCurveTo(mx, my, ex, ey); c.stroke();
+  }
+  // crown + dates
+  c.fillStyle = '#4f6a37';
+  c.beginPath(); c.arc(topX, topY, r*0.24, 0, TAU); c.fill();
+  return { cv, ox: wid/2*SPR, oy: H*1.5*SPR };
+}
+function bushSprite(o, rnd){
+  const r = o.r, cv = mkCanvas(r*2.6*SPR, r*2.6*SPR), c = cv.getContext('2d');
+  c.scale(SPR, SPR); c.translate(r*1.3, r*1.6);
+  c.lineJoin = 'round';
+  const blobs = 7 + Math.floor(rnd()*4);
+  const PAL = ['#465f31', '#52703a', '#5d7d42', '#68894b'];
+  for (let i = 0; i < blobs; i++){
+    const a = rnd()*TAU, d = rnd()*r*0.6;
+    const bx = Math.cos(a)*d, by = Math.sin(a)*d*0.7 - r*0.35;
+    const br = r*(0.34 + rnd()*0.3);
+    c.fillStyle = PAL[Math.floor(rnd()*PAL.length)];
+    c.beginPath(); c.arc(bx, by, br, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(196,214,140,0.32)';                     // sun-kissed top
+    c.beginPath(); c.arc(bx - br*0.25, by - br*0.3, br*0.6, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(22,32,14,0.35)';                        // shaded underside
+    c.beginPath(); c.arc(bx + br*0.2, by + br*0.32, br*0.55, 0, TAU); c.fill();
+  }
+  // dry grass blades poking out
+  c.strokeStyle = 'rgba(172,154,94,0.75)'; c.lineWidth = 0.5;
+  for (let i = 0; i < 12; i++){
+    const a = rnd()*TAU, d = r*(0.45 + rnd()*0.55);
+    const gx = Math.cos(a)*d, gy = Math.sin(a)*d*0.6 - r*0.3;
+    c.beginPath(); c.moveTo(gx, gy);
+    c.lineTo(gx + (rnd()-0.5)*2.4, gy - 2 - rnd()*2.6); c.stroke();
+  }
+  return { cv, ox: r*1.3*SPR, oy: r*1.6*SPR };
+}
+function rockSprite(o, rnd){
+  const r = o.r, cv = mkCanvas(r*2.4*SPR, r*2.2*SPR), c = cv.getContext('2d');
+  c.scale(SPR, SPR); c.translate(r*1.2, r*1.2);
+  c.lineJoin = 'round';
+  const poly = (off, col) => {
+    c.beginPath();
+    for (let i = 0; i < o.verts.length; i++){
+      const a = (i/o.verts.length)*TAU;
+      const rr = r*o.verts[i];
+      const px = Math.cos(a)*rr + off, py = Math.sin(a)*rr*0.72 + off*0.6;
+      i ? c.lineTo(px, py) : c.moveTo(px, py);
+    }
+    c.closePath(); c.fillStyle = col; c.fill();
+  };
+  poly(2.2, '#57514a');            // shaded underside
+  poly(0, '#8a8276');              // main face
+  // top-lit facet
+  c.save(); c.beginPath();
+  for (let i = 0; i < o.verts.length; i++){
+    const a = (i/o.verts.length)*TAU;
+    const rr = r*o.verts[i]*0.82;
+    const px = Math.cos(a)*rr - r*0.12, py = Math.sin(a)*rr*0.6 - r*0.2;
+    i ? c.lineTo(px, py) : c.moveTo(px, py);
+  }
+  c.closePath();
+  c.fillStyle = '#a49a8c'; c.fill();
+  c.restore();
+  // cracks + mineral speckle
+  c.strokeStyle = 'rgba(40,36,30,0.40)'; c.lineWidth = 0.6;
+  for (let i = 0; i < 3; i++){
+    const a = (i/3)*TAU + 0.4 + rnd()*0.6;
+    const r0 = r*(0.15 + rnd()*0.15), r1 = r*(0.40 + rnd()*0.18);
+    c.beginPath();
+    c.moveTo(Math.cos(a)*r0, Math.sin(a)*r0*0.72 - r*0.08);
+    c.lineTo(Math.cos(a)*r1, Math.sin(a)*r1*0.72 - r*0.12);
+    c.stroke();
+  }
+  for (let i = 0; i < 16; i++){
+    const a = rnd()*TAU, d = rnd()*r*0.7;
+    c.fillStyle = rnd() < 0.5 ? 'rgba(60,55,48,0.35)' : 'rgba(190,182,168,0.35)';
+    c.fillRect(Math.cos(a)*d, Math.sin(a)*d*0.72 - r*0.1, 1.1, 1.1);
+  }
+  c.strokeStyle = 'rgba(30,26,20,0.55)'; c.lineWidth = 1;
+  poly(0, 'rgba(0,0,0,0)'); c.stroke();
+  return { cv, ox: r*1.2*SPR, oy: r*1.2*SPR };
+}
+function crateSprite(o, rnd){
+  const s = o.r*1.5, cv = mkCanvas(s*1.6*SPR, s*1.5*SPR), c = cv.getContext('2d');
+  c.scale(SPR, SPR); c.translate(s*0.8, s*1.25);
+  c.lineJoin = 'round';
+  const h = s*0.62;
+  // front face
+  c.fillStyle = '#8f744f';
+  c.fillRect(-s/2, -h, s, h);
+  c.strokeStyle = 'rgba(46,34,20,0.7)'; c.lineWidth = 1; c.strokeRect(-s/2, -h, s, h);
+  // top face
+  c.fillStyle = '#b99a6b';
+  c.beginPath();
+  c.moveTo(-s/2, -h); c.lineTo(-s/2 + s*0.22, -h - s*0.2);
+  c.lineTo(s/2 + s*0.22, -h - s*0.2); c.lineTo(s/2, -h);
+  c.closePath(); c.fill(); c.stroke();
+  // side face
+  c.fillStyle = '#7a6244';
+  c.beginPath();
+  c.moveTo(s/2, -h); c.lineTo(s/2 + s*0.22, -h - s*0.2);
+  c.lineTo(s/2 + s*0.22, -s*0.2); c.lineTo(s/2, 0);
+  c.closePath(); c.fill(); c.stroke();
+  // planks + bevel highlight
+  c.strokeStyle = 'rgba(60,44,26,0.55)'; c.lineWidth = 0.8;
+  for (let i = 1; i < 3; i++){
+    c.beginPath(); c.moveTo(-s/2 + (s/3)*i, -h); c.lineTo(-s/2 + (s/3)*i, 0); c.stroke();
+  }
+  c.strokeStyle = 'rgba(255,240,200,0.35)';
+  c.beginPath(); c.moveTo(-s/2, -h); c.lineTo(s/2, -h); c.stroke();
+  // stencil mark
+  c.strokeStyle = 'rgba(40,30,16,0.6)'; c.lineWidth = 1.1;
+  c.beginPath(); c.arc(-s*0.12, -h*0.5, s*0.14, 0, TAU); c.stroke();
+  return { cv, ox: s*0.8*SPR, oy: s*1.25*SPR };
+}
+function buildObstacleSprites(){
+  const rnd = mulberry32(match.seed * 31 + 7);
+  for (const o of match.obstacles){
+    o.spr = o.type === 'tree' ? palmSprite(o, rnd)
+          : o.type === 'rock' ? rockSprite(o, rnd)
+          : crateSprite(o, rnd);
+    if (o.type !== 'rock' && rnd() < 0.35) o.bush = bushSprite(o, rnd); // undergrowth
+  }
+}
+// ---- tank sprites (origin = tank centre, hull faces +x) ----
+function buildTankSprites(){
+  tankSprites.length = 0;
+  for (let i = 0; i < 4; i++){
+    const tc = TEAMS[i];
+    const hull = mkCanvas(66*SPR, 46*SPR), c = hull.getContext('2d');
+    c.scale(SPR, SPR); c.translate(33, 23);
+    c.lineJoin = 'round';
+    // deterministic weathering per team
+    const wr2 = mulberry32(1000 + i*77);
+    for (const s of [-1, 1]){                               // track assemblies
+      const ty = s === 1 ? 9.5 : -16;
+      c.fillStyle = '#2e2b26';
+      roundRect(c, -22, ty, 44, 6.5, 2.5); c.fill();
+      c.strokeStyle = 'rgba(0,0,0,0.65)'; c.lineWidth = 0.8; c.stroke();
+      c.strokeStyle = 'rgba(139,130,110,0.45)'; c.lineWidth = 0.7; // grouser cleats
+      for (let x = -20.5; x <= 20.5; x += 2.6){
+        c.beginPath(); c.moveTo(x, ty + 0.7); c.lineTo(x, ty + 5.8); c.stroke();
+      }
+      c.fillStyle = '#57503f';                                 // drive sprocket / idler
+      c.beginPath(); c.arc(-19.5, ty + 3.25, 2.5, 0, TAU); c.arc(19.5, ty + 3.25, 2.5, 0, TAU); c.fill();
+      c.fillStyle = 'rgba(210,200,175,0.28)';                  // sunlit track top edge
+      c.fillRect(-21, s === 1 ? ty : ty + 5.6, 42, 0.9);
+      c.fillStyle = '#5d6349';
+      c.fillRect(-22.5, s === 1 ? 8.6 : -9.8, 45, 1.2);       // fenders
+    }
+    const grad = c.createLinearGradient(0, -10, 0, 10);        // hull body (olive drab)
+    grad.addColorStop(0, '#8a8f6a'); grad.addColorStop(0.45, '#767b58'); grad.addColorStop(1, '#565b40');
+    c.fillStyle = grad;
+    roundRect(c, -20, -9.5, 40, 19, 3); c.fill();
+    c.strokeStyle = 'rgba(20,20,14,0.7)'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = 'rgba(255,250,225,0.14)';                    // glacis highlight (front)
+    c.beginPath(); c.moveTo(20, -9.5); c.lineTo(13.5, -9.5); c.lineTo(13.5, 9.5); c.lineTo(20, 9.5);
+    c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(20,20,14,0.35)'; c.lineWidth = 0.6;  // hull panel lines
+    c.beginPath(); c.moveTo(13.5, -9.5); c.lineTo(13.5, 9.5);
+    c.moveTo(-8, -9.5); c.lineTo(-8, 9.5); c.stroke();
+    c.strokeStyle = 'rgba(20,20,14,0.55)'; c.lineWidth = 0.7;  // engine grille
+    for (let x = -18; x <= -10; x += 1.8){ c.beginPath(); c.moveTo(x, -6.5); c.lineTo(x, 6.5); c.stroke(); }
+    c.strokeStyle = 'rgba(35,30,20,0.75)'; c.lineWidth = 0.9;  // tow cable along the side
+    c.beginPath(); c.moveTo(-16, 7.6); c.bezierCurveTo(-6, 8.4, 4, 7.2, 12, 8.1); c.stroke();
+    for (let n = 0; n < 5; n++){                               // rust / dust weathering
+      const wx = -18 + wr2()*36, wy = -8 + wr2()*16, wl = 1.5 + wr2()*3.5;
+      c.strokeStyle = wr2() < 0.5 ? 'rgba(96,74,48,0.30)' : 'rgba(58,54,40,0.30)';
+      c.lineWidth = 0.8 + wr2()*0.8;
+      c.beginPath(); c.moveTo(wx, wy); c.lineTo(wx + wl, wy + (wr2()-0.5)*2); c.stroke();
+    }
+    c.fillStyle = tc.body; c.fillRect(-20.6, -9.5, 2.8, 19);   // team stripe (rear deck)
+    c.fillStyle = 'rgba(0,0,0,0.28)'; c.fillRect(-17.9, -9.5, 0.9, 19);
+    c.fillStyle = '#e6dfc2';                                    // headlights
+    c.beginPath(); c.arc(19.2, -7.2, 1.15, 0, TAU); c.arc(19.2, 7.2, 1.15, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.5)';
+    c.beginPath(); c.arc(19.5, -7.5, 0.4, 0, TAU); c.arc(19.5, 6.9, 0.4, 0, TAU); c.fill();
+    // turret: field-painted in the team colour over olive
+    const tur = mkCanvas(78*SPR, 54*SPR), t = tur.getContext('2d');
+    t.scale(SPR, SPR); t.translate(39, 27);
+    t.lineJoin = 'round';
+    t.fillStyle = '#43482f'; t.strokeStyle = 'rgba(18,18,12,0.75)'; t.lineWidth = 0.8;
+    roundRect(t, 6, -1.6, 28, 3.2, 1.2); t.fill(); t.stroke();      // barrel
+    t.fillStyle = 'rgba(255,250,225,0.18)'; t.fillRect(7, -1.4, 26, 1.0);
+    t.fillStyle = '#31362a';
+    roundRect(t, 32.5, -2.4, 4.5, 4.8, 1.2); t.fill(); t.stroke();  // muzzle brake
+    t.fillStyle = '#5d6349';
+    roundRect(t, 4.5, -3.4, 6.5, 6.8, 1.6); t.fill(); t.stroke();   // mantlet
+    const tg = t.createLinearGradient(-9, -9, 9, 9);                // team-painted shell
+    tg.addColorStop(0, shade(tc.body, 1.18)); tg.addColorStop(0.55, tc.body); tg.addColorStop(1, shade(tc.body, 0.62));
+    t.fillStyle = tg;
+    t.beginPath();
+    for (let a = 0; a < 8; a++){
+      const ang = a/8*TAU + Math.PI/8;
+      const px = Math.cos(ang)*10.5, py = Math.sin(ang)*9.5;
+      a ? t.lineTo(px, py) : t.moveTo(px, py);
+    }
+    t.closePath(); t.fill();
+    t.strokeStyle = 'rgba(18,18,12,0.75)'; t.lineWidth = 1; t.stroke();
+    t.strokeStyle = 'rgba(255,255,240,0.25)'; t.lineWidth = 0.7;    // rim light on turret edge
+    t.beginPath(); t.arc(0, 0, 9.6, Math.PI*0.9, Math.PI*1.6); t.stroke();
+    t.fillStyle = 'rgba(0,0,0,0.22)';                                // hatch shadow side
+    t.beginPath(); t.ellipse(4.5, 3.5, 4.6, 3.8, 0.5, 0, TAU); t.fill();
+    t.fillStyle = shade(tc.body, 1.25);                               // loader hatch
+    t.beginPath(); t.arc(4.2, 3.2, 3.1, 0, TAU); t.fill();
+    t.strokeStyle = 'rgba(18,18,12,0.5)'; t.lineWidth = 0.7; t.stroke();
+    t.fillStyle = shade(tc.body, 0.8);                                // cupola
+    t.beginPath(); t.arc(-3.8, -3.6, 3.5, 0, TAU); t.fill(); t.stroke();
+    t.fillStyle = 'rgba(20,22,16,0.85)';                              // cupola vision slits
+    for (let q = 0; q < 3; q++){
+      const sa = q/3*TAU + 0.5;
+      t.beginPath(); t.arc(-3.8 + Math.cos(sa)*2.4, -3.6 + Math.sin(sa)*2.4, 0.55, 0, TAU); t.fill();
+    }
+    t.fillStyle = '#3c4130';                                          // smoke grenade launchers
+    for (const gy of [-1, 1]){
+      roundRect(t, -8.5, gy*5.2 - 1.1, 4.2, 2.2, 1); t.fill();
+      t.strokeStyle = 'rgba(18,18,12,0.6)'; t.lineWidth = 0.6; t.stroke();
+    }
+    drawStar(t, -1.5, 0.5, 4.6, 'rgba(245,242,225,0.92)');            // allied star marking
+    drawStar(t, -1.5, 0.5, 4.6, null);
+    t.strokeStyle = 'rgba(20,20,14,0.55)'; t.lineWidth = 0.7; t.stroke();
+    const wr = mkCanvas(66*SPR, 46*SPR), w = wr.getContext('2d');
+    w.scale(SPR, SPR); w.translate(33, 23);
+    w.lineJoin = 'round';
+    w.fillStyle = '#2b2622';                                   // charred hull
+    roundRect(w, -21, -15, 42, 30, 5); w.fill();
+    w.strokeStyle = 'rgba(0,0,0,0.8)'; w.lineWidth = 1; w.stroke();
+    w.fillStyle = '#1d1a16';
+    for (const [hx, hy, hr] of [[-6, -4, 5], [8, 5, 4], [2, -8, 3]]){
+      w.beginPath(); w.arc(hx, hy, hr, 0, TAU); w.fill();
+    }
+    w.save(); w.rotate(0.5);                                    // bent barrel
+    w.strokeStyle = '#242019'; w.lineWidth = 3;
+    w.beginPath(); w.moveTo(4, 0); w.lineTo(24, -6); w.stroke();
+    w.restore();
+    w.fillStyle = '#3a342c';                                    // tilted turret
+    w.beginPath(); w.arc(-4, 2, 8, 0, TAU); w.fill();
+    w.strokeStyle = 'rgba(0,0,0,0.7)'; w.stroke();
+    tankSprites.push({ hull: { cv: hull, ox: 33*SPR, oy: 23*SPR },
+                       turret: { cv: tur, ox: 39*SPR, oy: 27*SPR },
+                       wreck: { cv: wr, ox: 33*SPR, oy: 23*SPR } });
+  }
+}
+
 function computeView(w, h){
   const margin = 40;
   const corners = [[0,0],[W,0],[0,H],[W,H]];
@@ -786,193 +1268,152 @@ function screenAngle(heading){
 }
 
 function drawGround(){
-  const w = canvas.width, h = canvas.height;
-  // sky gradient background
+  const rect = canvas.getBoundingClientRect();
+  const w = rect.width, h = rect.height;
+  // desert backdrop: warm gradient + soft dune bands + sun glow
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#cfe8ff');
-  grad.addColorStop(1, '#e9f0d8');
+  grad.addColorStop(0, '#94815e');
+  grad.addColorStop(0.55, '#6b5b41');
+  grad.addColorStop(1, '#40362a');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // dirt rim (expanded diamond)
-  const pad = 35;
-  const corners = [[-pad,-pad],[W+pad,-pad],[-pad,H+pad],[W+pad,H+pad]];
-  ctx.beginPath();
-  for (let i = 0; i < corners.length; i++){
-    const p = project(corners[i][0], corners[i][1]);
-    if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+  if (groundSeed !== match.seed){
+    buildGround();
+    buildObstacleSprites();
   }
+
+  // dirt rim (expanded diamond) + soft drop shadow beneath the diorama
+  const pad = 34;
+  const cT = project(-pad, -pad), cR = project(W+pad, -pad);
+  const cB = project(W+pad, H+pad), cL = project(-pad, H+pad);
+  ctx.save();
+  ctx.shadowColor = 'rgba(8,5,2,0.62)';
+  ctx.shadowBlur = 44*view.scale;
+  ctx.shadowOffsetX = 16*view.scale;
+  ctx.shadowOffsetY = 26*view.scale;
+  ctx.beginPath();
+  ctx.moveTo(cT.x, cT.y); ctx.lineTo(cR.x, cR.y); ctx.lineTo(cB.x, cB.y); ctx.lineTo(cL.x, cL.y);
   ctx.closePath();
-  ctx.fillStyle = '#8b7355';
+  ctx.fillStyle = '#6f5b3f';
   ctx.fill();
-  ctx.strokeStyle = INK;
+  ctx.restore();
+
+  // extruded soil sides (left face lit, right face shaded)
+  const T = 46*view.scale;
+  const lit = ctx.createLinearGradient(cL.x, cB.y, cB.x, cB.y + T);
+  lit.addColorStop(0, '#9a8260'); lit.addColorStop(1, '#6b5638');
+  ctx.fillStyle = lit;
+  ctx.beginPath();
+  ctx.moveTo(cL.x, cL.y); ctx.lineTo(cB.x, cB.y);
+  ctx.lineTo(cB.x, cB.y + T); ctx.lineTo(cL.x, cL.y + T);
+  ctx.closePath(); ctx.fill();
+  const shd = ctx.createLinearGradient(cR.x, cB.y, cB.x, cB.y + T);
+  shd.addColorStop(0, '#4a3c27'); shd.addColorStop(1, '#2b2315');
+  ctx.fillStyle = shd;
+  ctx.beginPath();
+  ctx.moveTo(cR.x, cR.y); ctx.lineTo(cB.x, cB.y);
+  ctx.lineTo(cB.x, cB.y + T); ctx.lineTo(cR.x, cR.y + T);
+  ctx.closePath(); ctx.fill();
+  // sunlit lip where the sides meet the rim, strata lines, bottom edge
+  ctx.strokeStyle = 'rgba(255,238,196,0.20)'; ctx.lineWidth = 1.6*view.scale;
+  ctx.beginPath(); ctx.moveTo(cL.x, cL.y); ctx.lineTo(cB.x, cB.y); ctx.lineTo(cR.x, cR.y); ctx.stroke();
+  ctx.strokeStyle = 'rgba(18,13,7,0.35)'; ctx.lineWidth = 1.4*view.scale;
+  for (const f of [0.38, 0.72]){
+    ctx.beginPath();
+    ctx.moveTo(cL.x, cL.y + T*f); ctx.lineTo(cB.x, cB.y + T*f); ctx.lineTo(cR.x, cR.y + T*f);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(14,10,5,0.6)'; ctx.lineWidth = 2*view.scale;
+  ctx.beginPath();
+  ctx.moveTo(cL.x, cL.y + T); ctx.lineTo(cB.x, cB.y + T); ctx.lineTo(cR.x, cR.y + T);
+  ctx.stroke();
+
+  // rim top ring
+  ctx.beginPath();
+  ctx.moveTo(cT.x, cT.y); ctx.lineTo(cR.x, cR.y); ctx.lineTo(cB.x, cB.y); ctx.lineTo(cL.x, cL.y);
+  ctx.closePath();
+  ctx.fillStyle = '#6f5b3f';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(28,24,16,0.85)';
   ctx.lineWidth = 3*view.scale;
   ctx.stroke();
 
-  // grass checker tiles (100-unit grid)
-  const tile = 100;
-  for (let gy = 0; gy < H; gy += tile){
-    for (let gx = 0; gx < W; gx += tile){
-      const p1 = project(gx, gy);
-      const p2 = project(gx+tile, gy);
-      const p3 = project(gx+tile, gy+tile);
-      const p4 = project(gx, gy+tile);
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.lineTo(p3.x, p3.y);
-      ctx.lineTo(p4.x, p4.y);
-      ctx.closePath();
-      const shade = ((gx/tile + gy/tile) % 2 === 0) ? '#7ab648' : '#6ba53e';
-      ctx.fillStyle = shade;
-      ctx.fill();
-    }
-  }
+  // ground texture mapped through the isometric affine
+  ctx.save();
+  ctx.transform(ISO_COS*view.scale, ISO_SIN*view.scale,
+                -ISO_COS*view.scale, ISO_SIN*view.scale,
+                view.offX, view.offY);
+  ctx.drawImage(groundCanvas, 0, 0, W, H);
+  ctx.restore();
 }
 
 function drawObstacle(o){
   const p = project(o.x, o.y);
-  const k = view.scale;
-  if (o.type === 'tree'){
-    // trunk
-    ctx.fillStyle = '#6d4c2f';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5*k;
-    const tw = 8*k, th = 20*k;
-    ctx.fillRect(p.x - tw/2, p.y - th, tw, th);
-    ctx.strokeRect(p.x - tw/2, p.y - th, tw, th);
-    // foliage (3 overlapping circles with sway)
-    const sway = Math.sin(match.time*1.5 + o.sway)*3*k;
-    const r = o.r*0.7*k;
-    ctx.fillStyle = '#4a7c2e';
-    ctx.beginPath(); ctx.arc(p.x + sway, p.y - th - r*0.6, r, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#5a9c3e';
-    ctx.beginPath(); ctx.arc(p.x - r*0.5 + sway, p.y - th - r*1.2, r*0.8, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(p.x + r*0.5 + sway, p.y - th - r*1.1, r*0.75, 0, TAU); ctx.fill(); ctx.stroke();
-  } else if (o.type === 'rock'){
-    // lumpy polygon with extrusion shadow
+  const k = view.scale / SPR;
+  if (o.bush){                                   // undergrowth at the base
     ctx.save();
-    ctx.translate(p.x, p.y);
-    const verts = o.verts;
-    ctx.beginPath();
-    for (let i = 0; i < verts.length; i++){
-      const a = (i/verts.length)*TAU;
-      const r = o.r*verts[i]*k;
-      const vx = Math.cos(a)*r, vy = Math.sin(a)*r*0.6; // squash y for iso feel
-      if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
-    }
-    ctx.closePath();
-    // dark side (offset down)
-    ctx.save();
-    ctx.translate(0, 5*k);
-    ctx.fillStyle = '#5a5a5a';
-    ctx.fill();
-    ctx.restore();
-    // main face
-    ctx.fillStyle = '#8a8a8a';
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5*k;
-    ctx.stroke();
-    ctx.restore();
-  } else { // crate
-    const s = o.r*1.4*k;
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    // side faces (extrusion)
-    ctx.fillStyle = '#a0826d';
-    ctx.fillRect(-s/2, -s*0.3 + 6*k, s, s*0.6);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5*k;
-    ctx.strokeRect(-s/2, -s*0.3 + 6*k, s, s*0.6);
-    // top face
-    ctx.fillStyle = '#c9a882';
-    ctx.fillRect(-s/2, -s*0.3, s, s*0.6);
-    ctx.strokeRect(-s/2, -s*0.3, s, s*0.6);
-    // plank lines
-    ctx.strokeStyle = '#8b6f47';
-    ctx.lineWidth = 1.5*k;
-    for (let i = 1; i < 3; i++){
-      const lx = -s/2 + (s/3)*i;
-      ctx.beginPath(); ctx.moveTo(lx, -s*0.3); ctx.lineTo(lx, s*0.3); ctx.stroke();
-    }
+    ctx.translate(p.x, p.y); ctx.scale(k, k);
+    ctx.drawImage(o.bush.cv, -o.bush.ox, -o.bush.oy);
     ctx.restore();
   }
+  const s = o.spr;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  if (o.type === 'tree')                         // palm sway
+    ctx.rotate(Math.sin(match.time*1.2 + o.sway)*0.035);
+  ctx.scale(k, k);
+  ctx.drawImage(s.cv, -s.ox, -s.oy);
+  ctx.restore();
 }
 
 function drawTank(t){
+  if (!tankSprites.length) buildTankSprites();
   const p = project(t.x, t.y);
-  const k = view.scale;
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 3*k, 28*k, 14*k, 0, 0, TAU);
-  ctx.fill();
+  const ks = view.scale;
+  const k = ks / SPR * 1.15;   // sprites read a touch larger than the hit radius
+  const spr = tankSprites[t.id];
 
   if (!t.alive){
-    // wreck: dark hull tilted slightly
+    // charred wreck (scorch decal is baked into the ground)
     ctx.save();
-    ctx.translate(p.x, p.y - 6*k);
+    ctx.translate(p.x, p.y - 4*ks);
     ctx.rotate(screenAngle(t.heading) + 0.15);
-    ctx.fillStyle = '#3a3a3a';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5*k;
-    roundRect(ctx, -24*k, -16*k, 48*k, 32*k, 8*k);
-    ctx.fill(); ctx.stroke();
-    // broken turret
-    ctx.fillStyle = '#2a2a2a';
-    ctx.beginPath(); ctx.arc(8*k, -4*k, 9*k, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.scale(k, k);
+    ctx.drawImage(spr.wreck.cv, -spr.wreck.ox, -spr.wreck.oy);
     ctx.restore();
     return;
   }
 
-  const a = screenAngle(t.heading);
-  // hull with extrusion (dark side below)
-  ctx.save();
-  ctx.translate(p.x, p.y - 10*k);
-  ctx.rotate(a);
-  // dark side
-  ctx.fillStyle = t.color.dark;
-  roundRect(ctx, -24*k, -16*k + 5*k, 48*k, 32*k, 8*k);
+  // dynamic soft shadow, sun from upper-left
+  ctx.fillStyle = 'rgba(30,24,12,0.26)';
+  ctx.beginPath();
+  ctx.ellipse(p.x + 6*ks, p.y + 4*ks, 30*ks, 17*ks, 0, 0, TAU);
   ctx.fill();
-  // main hull
-  ctx.fillStyle = t.color.body;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.5*k;
-  roundRect(ctx, -24*k, -16*k, 48*k, 32*k, 8*k);
-  ctx.fill(); ctx.stroke();
-  // tracks (dark strips on sides)
-  ctx.fillStyle = t.color.track;
-  ctx.fillRect(-22*k, -16*k, 44*k, 7*k);
-  ctx.fillRect(-22*k, 9*k, 44*k, 7*k);
+
+  // hull
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(screenAngle(t.heading));
+  ctx.scale(k, k);
+  ctx.drawImage(spr.hull.cv, -spr.hull.ox, -spr.hull.oy);
   ctx.restore();
 
-  // turret (rotates independently)
-  const ta = screenAngle(t.turretHeading);
+  // turret (rotates independently, sits slightly above the hull)
   ctx.save();
-  ctx.translate(p.x, p.y - 14*k);
-  ctx.rotate(ta);
-  // barrel
-  ctx.fillStyle = t.color.dark;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.5*k;
-  ctx.fillRect(8*k, -3.5*k, 22*k, 7*k);
-  ctx.strokeRect(8*k, -3.5*k, 22*k, 7*k);
-  // turret body
-  ctx.fillStyle = t.color.body;
-  ctx.beginPath(); ctx.arc(0, 0, 11*k, 0, TAU); ctx.fill(); ctx.stroke();
-  // highlight
-  ctx.fillStyle = 'rgba(255,255,255,0.3)';
-  ctx.beginPath(); ctx.arc(-3*k, -3*k, 4*k, 0, TAU); ctx.fill();
+  ctx.translate(p.x, p.y - 4*ks);
+  ctx.rotate(screenAngle(t.turretHeading));
+  ctx.scale(k, k);
+  ctx.drawImage(spr.turret.cv, -spr.turret.ox, -spr.turret.oy);
   ctx.restore();
 
   // health bar above tank (when damaged)
   if (t.health < HP_MAX){
-    const bw = 40*k, bh = 6*k;
-    const bx = p.x - bw/2, by = p.y - 38*k;
-    ctx.fillStyle = '#333';
+    const bw = 40*ks, bh = 5*ks;
+    const bx = p.x - bw/2, by = p.y - 34*ks;
+    ctx.fillStyle = 'rgba(24,20,12,0.8)';
     ctx.fillRect(bx-1, by-1, bw+2, bh+2);
-    ctx.fillStyle = t.health > 50 ? '#4caf50' : (t.health > 25 ? '#ffc107' : '#f44336');
+    ctx.fillStyle = t.health > 50 ? '#7dc464' : (t.health > 25 ? '#e0b23c' : '#d4553f');
     ctx.fillRect(bx, by, bw*(t.health/HP_MAX), bh);
   }
 
@@ -982,12 +1423,12 @@ function drawTank(t){
     if (contacts.length > 0){
       const c = contacts[0];
       const p2 = project(c.x, c.y);
-      ctx.strokeStyle = 'rgba(255,255,100,0.3)';
-      ctx.lineWidth = 1.5*k;
-      ctx.setLineDash([4*k, 4*k]);
+      ctx.strokeStyle = 'rgba(255,236,150,0.28)';
+      ctx.lineWidth = 1.5*ks;
+      ctx.setLineDash([4*ks, 4*ks]);
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y - 14*k);
-      ctx.lineTo(p2.x, p2.y - 14*k);
+      ctx.moveTo(p.x, p.y - 12*ks);
+      ctx.lineTo(p2.x, p2.y - 12*ks);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -995,30 +1436,27 @@ function drawTank(t){
 }
 
 function drawShell(s){
-  const k = view.scale;
-  // trail
+  const ks = view.scale;
+  // tracer trail
   if (s.trail.length > 1){
-    ctx.strokeStyle = 'rgba(255,200,100,0.4)';
-    ctx.lineWidth = 3*k;
+    ctx.strokeStyle = 'rgba(255,214,110,0.45)';
+    ctx.lineWidth = 2.4*ks;
     ctx.beginPath();
     for (let i = 0; i < s.trail.length; i++){
       const p = project(s.trail[i].x, s.trail[i].y);
-      if (i === 0) ctx.moveTo(p.x, p.y - 8*k); else ctx.lineTo(p.x, p.y - 8*k);
+      if (i === 0) ctx.moveTo(p.x, p.y - 8*ks); else ctx.lineTo(p.x, p.y - 8*ks);
     }
     ctx.stroke();
   }
-  // shell body (glowing orb)
+  // glowing tracer head
   const p = project(s.x, s.y);
-  ctx.fillStyle = '#ffeb3b';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2*k;
-  ctx.beginPath(); ctx.arc(p.x, p.y - 8*k, 5*k, 0, TAU); ctx.fill(); ctx.stroke();
-  // glow
-  const grad = ctx.createRadialGradient(p.x, p.y-8*k, 0, p.x, p.y-8*k, 12*k);
-  grad.addColorStop(0, 'rgba(255,235,59,0.6)');
-  grad.addColorStop(1, 'rgba(255,235,59,0)');
+  const grad = ctx.createRadialGradient(p.x, p.y-8*ks, 0, p.x, p.y-8*ks, 10*ks);
+  grad.addColorStop(0, 'rgba(255,240,170,0.8)');
+  grad.addColorStop(1, 'rgba(255,240,170,0)');
   ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.arc(p.x, p.y-8*k, 12*k, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x, p.y-8*ks, 10*ks, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffe98a';
+  ctx.beginPath(); ctx.arc(p.x, p.y-8*ks, 3.2*ks, 0, TAU); ctx.fill();
 }
 
 function drawParticle(pt){
@@ -1029,6 +1467,16 @@ function drawParticle(pt){
     ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
     ctx.lineWidth = 3*k;
     ctx.beginPath(); ctx.arc(p.x, p.y - pt.z*k*0.5, pt.r*k, 0, TAU); ctx.stroke();
+  } else if (pt.type === 'smoke'){
+    const r = Math.max(1, pt.r*k), yy = p.y - pt.z*k*0.5;
+    const g2 = ctx.createRadialGradient(p.x, yy, r*0.15, p.x, yy, r);
+    ctx.save();
+    ctx.globalAlpha = alpha*0.55;
+    g2.addColorStop(0, pt.color);
+    g2.addColorStop(1, 'rgba(77,71,61,0)');
+    ctx.fillStyle = g2;
+    ctx.beginPath(); ctx.arc(p.x, yy, r, 0, TAU); ctx.fill();
+    ctx.restore();
   } else {
     ctx.fillStyle = pt.color;
     ctx.globalAlpha = alpha;
@@ -1070,6 +1518,20 @@ function render(){
   computeView(w, h);
   drawGround();
 
+  // bake a scorch decal into the ground the moment a tank dies
+  for (const t of match.tanks){
+    if (!t.alive && !t._scorched){ t._scorched = true; bakeScorch(t.x, t.y); }
+  }
+  bakeTreads();
+  // burning wrecks keep giving off smoke
+  for (const t of match.tanks){
+    if (!t.alive && match.particles.length < 350 && Math.random() < 0.08){
+      match.particles.push({ x:t.x+(Math.random()-0.5)*10, y:t.y+(Math.random()-0.5)*10, z:8,
+        vx:(Math.random()-0.5)*12, vy:(Math.random()-0.5)*12, vz:26+Math.random()*22,
+        r:5+Math.random()*5, color:'#4d473d', ttl:1.4+Math.random()*1.0, maxTtl:2.4, type:'smoke' });
+    }
+  }
+
   // collect all drawable entities and sort by depth (x+y)
   const drawables = [];
   for (const o of match.obstacles){
@@ -1088,6 +1550,18 @@ function render(){
   for (const pt of match.particles){
     drawParticle(pt);
   }
+
+  // final colour grade: vignette + warm sun glow from the upper left
+  const vg = ctx.createRadialGradient(w*0.5, h*0.42, Math.min(w,h)*0.35, w*0.5, h*0.5, Math.max(w,h)*0.78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(24,16,6,0.30)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, w, h);
+  const sg = ctx.createRadialGradient(w*0.16, h*0.10, 0, w*0.16, h*0.10, Math.max(w,h)*0.72);
+  sg.addColorStop(0, 'rgba(255,214,140,0.14)');
+  sg.addColorStop(1, 'rgba(255,214,140,0)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(0, 0, w, h);
 }
 // ---------- minimap (top-down view) ----------
 const miniCanvas = document.getElementById('minimap');
@@ -1097,14 +1571,14 @@ function drawMinimap(){
   const w = miniCanvas.width, h = miniCanvas.height;
   miniCtx.clearRect(0, 0, w, h);
   // background
-  miniCtx.fillStyle = '#2a3520';
+  miniCtx.fillStyle = '#262013';
   miniCtx.fillRect(0, 0, w, h);
   const scale = Math.min(w/W, h/H) * 0.9;
   const offX = (w - W*scale)/2, offY = (h - H*scale)/2;
 
   // obstacles
   for (const o of match.obstacles){
-    miniCtx.fillStyle = o.type === 'tree' ? '#3a5c2e' : (o.type === 'rock' ? '#6a6a6a' : '#8b7355');
+    miniCtx.fillStyle = o.type === 'tree' ? '#44562e' : (o.type === 'rock' ? '#6e675c' : '#8f744f');
     miniCtx.beginPath();
     miniCtx.arc(offX + o.x*scale, offY + o.y*scale, o.r*scale*0.8, 0, TAU);
     miniCtx.fill();
@@ -1124,7 +1598,7 @@ function drawMinimap(){
 
   // shells
   for (const s of match.shells){
-    miniCtx.fillStyle = '#ffeb3b';
+    miniCtx.fillStyle = '#ffd76a';
     miniCtx.beginPath();
     miniCtx.arc(offX + s.x*scale, offY + s.y*scale, 3, 0, TAU);
     miniCtx.fill();
