@@ -249,17 +249,50 @@ export function brainAmbusher(){
   };
 }
 
-// Shared avoidance: steer around the nearest obstacle ahead, slow when close.
-// Applied to AI tanks only (human driver keeps full control).
+// Shared avoidance: steer around the nearest obstacle ahead, slow when close,
+// and back straight off when pinned head-on. Applied to AI tanks only
+// (human driver keeps full control).
+// Committed-escape memory: once a tank starts backing off, it keeps reversing
+// for a moment even if its brain wants to charge again — otherwise charge/pin
+// oscillates and the tank grinds against the rock forever. Keyed by tank id;
+// reset when sim time jumps backwards (new match).
+const escapeState = new Map();               // id -> { since, until, lastT }
+
 export function avoidObstacles(s, c, u){
   const near = s.near || [];
   if (!near.length) return;
-  const o = near[0];
-  const clearance = o.distance - o.r;
-  const ahead = Math.abs(u.diff(o.bearing, s.heading));
-  if (ahead > 1.25 || clearance > 95) return;          // not a threat
-  // pick the perpendicular that points at the more open direction
-  const cand = [o.bearing - Math.PI/2, o.bearing + Math.PI/2];
+  const id = s.self.id;
+  const esc = escapeState.get(id);
+  if (esc && s.t < esc.lastT) escapeState.delete(id);   // match restarted
+  if (esc){
+    if (s.t < esc.until){
+      const o = near[0];
+      c.speed = -0.9;                                  // keep backing away
+      c.heading = o.bearing;                           // ...while facing it
+      esc.lastT = s.t;
+      return;
+    }
+    escapeState.delete(id);
+  }
+  // nearest obstacle inside the forward cone that we could actually hit;
+  // wide cone + long range because tracked tanks turn (and brake) slowly
+  let threat = null, clearance = 0;
+  for (const o of near){
+    const cl = o.distance - o.r;
+    if (cl > 150) continue;
+    if (Math.abs(u.diff(o.bearing, s.heading)) < 1.4){ threat = o; clearance = cl; break; }
+  }
+  if (!threat) return;
+  const dir = c.heading != null ? c.heading : s.heading;
+  // pinned head-on against a rock: commit to backing straight off
+  if (clearance < 36 && Math.abs(u.diff(threat.bearing, dir)) < 1.05){
+    escapeState.set(id, { since: s.t, until: s.t + 1.6, lastT: s.t });
+    c.speed = -0.85;
+    c.heading = threat.bearing;
+    return;
+  }
+  // steer around: take the perpendicular that points at the more open side
+  const cand = [threat.bearing - Math.PI/2, threat.bearing + Math.PI/2];
   const score = h => {
     let worst = 1e9;
     for (const q of near){
@@ -269,7 +302,9 @@ export function avoidObstacles(s, c, u){
     return worst;
   };
   c.heading = score(cand[0]) >= score(cand[1]) ? cand[0] : cand[1];
-  if (clearance < 40) c.speed = Math.min(c.speed, 0.35);
+  // brake in stages so we can actually make the turn
+  if (clearance < 45) c.speed = Math.min(c.speed, 0.3);
+  else if (clearance < 100) c.speed = Math.min(c.speed, 0.6);
 }
 
 export const ARENA = 1400, HALF = 700;

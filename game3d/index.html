@@ -49,7 +49,7 @@ import { buildProps } from './props.js';
 import { buildObstacles } from './arena.js';
 import { makeTank, headingToRotY } from './tanks.js';
 import { buildEffects } from './effects.js';
-import { newMatch, step, DT, TIME_LIMIT, TEAMS } from './sim.js';
+import { newMatch, step, DT, TIME_LIMIT, TEAMS, TANK_R } from './sim.js';
 import { BRAIN_LIB, loadCustoms, compileCustom, pushRecent } from './brains.js';
 import { initGarage, garageShow, getRoster, getDriverIdx } from './setup.js';
 
@@ -378,6 +378,31 @@ function loop(){
   requestAnimationFrame(loop);
 }
 loop();
+
+// ---- dev telemetry (enable with ?debug=1): samples tank kinematics into a
+// hidden DOM node so external tooling can measure things like rock-stuck time
+if (new URLSearchParams(location.search).has('debug')){
+  const dbg = document.createElement('pre');
+  dbg.id = '__dbg';
+  dbg.style.display = 'none';
+  document.body.appendChild(dbg);
+  const samples = [];
+  setInterval(() => {
+    if (!match || phase !== 'battle') return;
+    samples.push({
+      t: +match.time.toFixed(2),
+      tanks: match.tanks.map(t => ({
+        id: t.id, name: t.name, alive: t.alive,
+        x: Math.round(t.x), z: Math.round(t.z), sp: Math.round(t.speed),
+        gap: t.alive ? +Math.min(...match.obstacles.map(o =>
+          Math.hypot(o.x - t.x, o.z - t.z) - TANK_R - o.r)).toFixed(1) : null,
+        intent: t.lastIntent,
+      })),
+    });
+    if (samples.length > 600) samples.shift();
+    dbg.textContent = JSON.stringify(samples);
+  }, 200);
+}
 addEventListener('resize', () => {
   fitOverview();
   renderer.setSize(innerWidth, innerHeight);
