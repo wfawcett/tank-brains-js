@@ -21,8 +21,7 @@ export function spawnWorld(i){
 
 const OBSTACLE_COUNT = 14;
 
-// Deterministic obstacle layout, ported from the 2D game:
-// roll < .4 tree, < .75 rock, else crate; reject near spawns / other obstacles.
+// Deterministic obstacle layout: trees and rocks only (crates removed).
 export function genObstacles(seed){
   const rnd = mulberry32(seed);
   const obs = [];
@@ -30,8 +29,8 @@ export function genObstacles(seed){
   while (obs.length < OBSTACLE_COUNT && attempts < 800){
     attempts++;
     const roll = rnd();
-    const type = roll < 0.4 ? 'tree' : roll < 0.75 ? 'rock' : 'crate';
-    const r = type === 'tree' ? 26 + rnd()*14 : type === 'rock' ? 30 + rnd()*26 : 24 + rnd()*10;
+    const type = roll < 0.45 ? 'tree' : 'rock';
+    const r = type === 'tree' ? 26 + rnd()*14 : 30 + rnd()*26;
     const x = 90 + rnd()*(ARENA - 180) - HALF;
     const z = 90 + rnd()*(ARENA - 180) - HALF;
     if (SPAWNS2D.some(([sx, sy]) => Math.hypot(x - (sx - HALF), z - (sy - HALF)) < 240)) continue;
@@ -53,7 +52,6 @@ function mats(){
     color: 0xd8d2c6, roughness: 1, flatShading: true,
     map: _boulderTex, normalMap: _boulderNor, normalScale: new THREE.Vector2(0.9, 0.9),
   });
-  _crateMat = new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 1 });
   _trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5c3a, roughness: 1 });
   _frondMat = new THREE.MeshStandardMaterial({ color: 0x6a8a4a, roughness: 1, side: THREE.DoubleSide });
   _frondGeo = new THREE.PlaneGeometry(26, 9, 6, 1);
@@ -92,11 +90,6 @@ export function buildObstacles(scene, obstacles){
       m = new THREE.Mesh(new THREE.DodecahedronGeometry(o.r, 0), _rockMat);
       m.position.set(o.x, height(o.x, o.z) + o.r*0.35, o.z);
       m.scale.set(1.15, 0.75, 1);
-      m.rotation.y = Math.random()*3;
-    } else if (o.type === 'crate'){
-      const s = o.r * 1.7;
-      m = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), _crateMat);
-      m.position.set(o.x, height(o.x, o.z) + s/2, o.z);
       m.rotation.y = Math.random()*3;
     } else {
       m = makePalm(o.r);

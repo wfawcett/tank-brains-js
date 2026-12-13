@@ -120,5 +120,28 @@ export function brainRusher(){
   };
 }
 
+// Shared avoidance: steer around the nearest obstacle ahead, slow when close.
+// Applied to AI tanks only (human driver keeps full control).
+export function avoidObstacles(s, c, u){
+  const near = s.near || [];
+  if (!near.length) return;
+  const o = near[0];
+  const clearance = o.distance - o.r;
+  const ahead = Math.abs(u.diff(o.bearing, s.heading));
+  if (ahead > 1.25 || clearance > 95) return;          // not a threat
+  // pick the perpendicular that points at the more open direction
+  const cand = [o.bearing - Math.PI/2, o.bearing + Math.PI/2];
+  const score = h => {
+    let worst = 1e9;
+    for (const q of near){
+      const sep = Math.abs(u.diff(q.bearing, h));
+      if (sep < 0.9) worst = Math.min(worst, q.distance - q.r);
+    }
+    return worst;
+  };
+  c.heading = score(cand[0]) >= score(cand[1]) ? cand[0] : cand[1];
+  if (clearance < 40) c.speed = Math.min(c.speed, 0.35);
+}
+
 export const ARENA = 1400, HALF = 700;
 export const DEFAULT_BRAINS = [brainSeekDestroy, brainCamper, brainDodger, brainRusher];

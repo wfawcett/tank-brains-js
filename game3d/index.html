@@ -170,7 +170,7 @@ function drawMinimap(){
   mm.fillStyle = '#181812'; mm.beginPath(); mm.arc(100,100,100,0,7); mm.fill();
   const S = 200/1400, ox = x => 100 + x*S, oz = z => 100 + z*S;
   for (const o of match.obstacles){
-    mm.fillStyle = o.type === 'tree' ? '#44562e' : o.type === 'rock' ? '#6e675c' : '#8f744f';
+    mm.fillStyle = o.type === 'tree' ? '#44562e' : '#6e675c';
     mm.beginPath(); mm.arc(ox(o.x), oz(o.z), Math.max(2, o.r*S), 0, 7); mm.fill();
   }
   for (const sh of match.shells){

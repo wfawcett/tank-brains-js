@@ -1,5 +1,5 @@
 import { ARENA, HALF, spawnWorld, genObstacles } from './arena.js';
-import { DEFAULT_BRAINS, diff, clamp, dist } from './brains.js';
+import { DEFAULT_BRAINS, diff, clamp, dist, avoidObstacles } from './brains.js';
 
 export const DT = 1/60;
 export const TANK_R = 20, MAX_SPEED = 150, ACCEL = 320;
@@ -39,7 +39,7 @@ export function newMatch(seed, brainFactories = DEFAULT_BRAINS){
       speed: 0, turretHeading: Math.atan2(-sp.z, -sp.x),
       radarHeading: Math.atan2(-sp.z, -sp.x) + (i % 2 ? 1.2 : -1.2),
       health: HP_MAX, energy: ENERGY_MAX, cooldown: 0,
-      alive: true, kills: 0, human: false, brainErrors: 0,
+      alive: true, kills: 0, human: false, brainErrors: 0, impactCd: 0,
       brain: brainFactories[i](),
       lastIntent: '', mesh: null, turret: null,
     };
@@ -62,6 +62,14 @@ function sense(st, s, obstacles){
   return contacts;
 }
 
+function impactDamage(st, s, v){
+  if (v <= 55 || s.impactCd > 0 || !s.alive) return;
+  s.impactCd = 0.6;
+  s.health -= Math.min(18, (v - 55) * 0.18);
+  if (st.fx) st.fx.onExplode(s.x, s.z, 0.35);
+  if (s.health <= 0) killTank(st, s, null);
+}
+
 function collide(s, st){
   const m = TANK_R + 6;
   let hitWall = false;
@@ -70,10 +78,12 @@ function collide(s, st){
   if (s.z < -HALF + m){ s.z = -HALF + m; hitWall = true; }
   if (s.z >  HALF - m){ s.z =  HALF - m; hitWall = true; }
   if (hitWall) s.speed *= 0.4;
+  let impact = 0;
   for (const o of st.obstacles){
     const minD = TANK_R + o.r*0.82;
     const dx = s.x - o.x, dz = s.z - o.z, d = Math.hypot(dx, dz);
     if (d < minD && d > 0.001){
+      impact = Math.max(impact, Math.abs(s.speed));
       s.x = o.x + dx/d*minD; s.z = o.z + dz/d*minD;
       s.speed *= 0.5;
     }
@@ -83,11 +93,13 @@ function collide(s, st){
     const minD = TANK_R*2 + 4;
     const dx = s.x - t.x, dz = s.z - t.z, d = Math.hypot(dx, dz);
     if (d < minD && d > 0.001){
+      impact = Math.max(impact, Math.abs(s.speed));
       const push = (minD - d)/2;
       s.x += dx/d*push; s.z += dz/d*push;
       t.x -= dx/d*push; t.z -= dz/d*push;
     }
   }
+  if (impact > 0) impactDamage(st, s, impact);
 }
 
 function fireShell(st, s, power){
@@ -132,6 +144,10 @@ export function step(st, humanInput){
       x: s.x, z: s.z, heading: s.heading, turretHeading: s.turretHeading, radarHeading: s.radarHeading,
       arena: { width: ARENA, height: ARENA },
       self: { id: s.id, name: s.name, color: s.css },
+      near: st.obstacles
+        .map(o => ({ x: o.x, z: o.z, r: o.r, distance: dist(s.x, s.z, o.x, o.z), bearing: Math.atan2(o.z - s.z, o.x - s.x) }))
+        .filter(o => o.distance < o.r + 220)
+        .sort((a, b) => a.distance - b.distance),
       radar: sense(st, s, st.obstacles),
     };
     if (s.human && humanInput){
@@ -147,6 +163,7 @@ export function step(st, humanInput){
     } else if (s.brain){
       try {
         s.brain.tick(sensors, c, { diff, clamp, dist, normAngle: a => a, TAU: Math.PI*2 });
+        avoidObstacles(sensors, c, { diff, clamp, dist });
       } catch (e){
         s.brainErrors++;
         if (s.brainErrors > 3) s.brain = null;
@@ -168,6 +185,7 @@ export function step(st, humanInput){
     s.x += Math.cos(s.heading)*v*DT;
     s.z += Math.sin(s.heading)*v*DT;
     collide(s, st);
+    if (!s.alive) continue;                            // impact damage can kill
     if (c.turretHeading != null){
       const d = diff(c.turretHeading, s.turretHeading);
       s.turretHeading += clamp(d, -TURRET_RATE*DT, TURRET_RATE*DT);
@@ -178,6 +196,7 @@ export function step(st, humanInput){
     }
     s.energy = Math.min(ENERGY_MAX, s.energy + REGEN*DT);
     s.cooldown -= DT;
+    s.impactCd -= DT;
     if (c.fire > 0 && s.cooldown <= 0){
       const power = clamp(c.fire, 0, 1);
       if (s.energy >= 18 + 22*power) fireShell(st, s, power);
