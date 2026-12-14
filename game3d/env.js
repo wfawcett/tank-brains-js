@@ -21,8 +21,8 @@ export function height(x, z){
 function sandTexture(){
   const cv = document.createElement('canvas'); cv.width = cv.height = 1024;
   const g = cv.getContext('2d');
-  g.fillStyle = '#c8ae76'; g.fillRect(0,0,1024,1024);
-  const cols = ['#b6975c','#d8c48e','#a68e58','#93996b','#7f8a5e','#e0d0a0','#8a7a4e','#6f7d52'];
+  g.fillStyle = '#b3ad80'; g.fillRect(0,0,1024,1024);
+  const cols = ['#a89a62','#cfc494','#9c9460','#93996b','#7f8a5e','#d8d0a2','#82805a','#6f7d52'];
   for (let i=0;i<680;i++){
     g.fillStyle = cols[i%8]; g.globalAlpha = 0.1 + Math.random()*0.12;
     const bx = Math.random()*1024, by = Math.random()*1024;
@@ -33,7 +33,7 @@ function sandTexture(){
   }
   g.globalAlpha = 0.1;
   for (let i=0;i<8000;i++){
-    g.fillStyle = Math.random()<0.5 ? '#8a7448' : '#e8dcae';
+    g.fillStyle = Math.random()<0.5 ? '#7e7a52' : '#e2dcc0';
     g.fillRect(Math.random()*1024, Math.random()*1024, 1.4, 1.4);
   }
   const t = new THREE.CanvasTexture(cv);
@@ -120,14 +120,14 @@ export function buildEnv(scene, camera){
   camera.updateMatrixWorld();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 12), new THREE.ShaderMaterial({
     side: THREE.BackSide, fog: false, depthWrite: false,
-    uniforms: { top: { value: new THREE.Color(0x141a3d) }, bot: { value: new THREE.Color(0xcf5f26) } },
+    uniforms: { top: { value: new THREE.Color(0x141a3d) }, bot: { value: new THREE.Color(0xd5763c) } },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: 'varying vec3 vP; uniform vec3 top; uniform vec3 bot; void main(){ float h = normalize(vP).y; float t = smoothstep(-0.02, 0.13, h); vec3 c = mix(bot, top, pow(t, 0.5)); gl_FragColor = vec4(c,1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
   }));
   scene.add(sky);
   // low sun already set — just a bruised afterglow on the horizon
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: softTex('rgba(255,166,88,0.9)', 'rgba(255,104,36,0)'),
+    map: softTex('rgba(255,178,106,0.9)', 'rgba(255,128,58,0)'),
     fog: false, blending: THREE.AdditiveBlending, depthWrite: false }));
   glow.position.set(-2730, 150, -1670); glow.scale.setScalar(470);
   scene.add(glow);

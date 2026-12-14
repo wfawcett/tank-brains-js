@@ -93,13 +93,13 @@ const camTgt = OV_TGT.clone();
 camera.lookAt(camTgt);
 // dusk, mid-strength: warm low sun + cool fill, ambient halfway between day
 // and the first dark pass — tank flashlights still do the close work
-const sun = new THREE.DirectionalLight(0xff8a4c, 1.5);
+const sun = new THREE.DirectionalLight(0xffc384, 1.5);
 sun.position.set(-620, 210, -380);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left:-760, right:760, top:760, bottom:-760, near:100, far:2200 });
 sun.shadow.bias = -0.0004;
-const fill = new THREE.DirectionalLight(0x8490c0, 0.45);
+const fill = new THREE.DirectionalLight(0x8490c0, 0.55);
 fill.position.set(400, 300, 600);
 scene.add(sun, fill, new THREE.HemisphereLight(0x6a72a0, 0x5c5138, 0.62));
 const env = buildEnv(scene, camera);
