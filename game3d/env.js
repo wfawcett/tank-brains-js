@@ -120,20 +120,22 @@ export function buildEnv(scene, camera){
   camera.updateMatrixWorld();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 12), new THREE.ShaderMaterial({
     side: THREE.BackSide, fog: false, depthWrite: false,
-    uniforms: { top: { value: new THREE.Color(0x2f66b8) }, bot: { value: new THREE.Color(0xdccfae) } },
+    uniforms: { top: { value: new THREE.Color(0x141a3d) }, bot: { value: new THREE.Color(0xcf5f26) } },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: 'varying vec3 vP; uniform vec3 top; uniform vec3 bot; void main(){ float h = normalize(vP).y; float t = smoothstep(-0.02, 0.13, h); vec3 c = mix(bot, top, pow(t, 0.5)); gl_FragColor = vec4(c,1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
   }));
   scene.add(sky);
+  // low sun already set — just a bruised afterglow on the horizon
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: softTex('rgba(255,244,214,0.95)', 'rgba(255,220,150,0)'),
+    map: softTex('rgba(255,166,88,0.9)', 'rgba(255,104,36,0)'),
     fog: false, blending: THREE.AdditiveBlending, depthWrite: false }));
-  glow.position.set(-2000, 850, -2800); glow.scale.setScalar(320);
+  glow.position.set(-2730, 150, -1670); glow.scale.setScalar(470);
   scene.add(glow);
   const clouds = [];
   const ctex = puffTex();
   for (let i=0;i<7;i++){
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctex, fog: false, depthWrite: false, opacity: 0.5+Math.random()*0.35 }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctex, fog: false, depthWrite: false,
+      color: 0x574f6e, opacity: 0.3 + Math.random()*0.22 }));
     // unproject into the visible sky band so clouds always frame the shot
     const v = new THREE.Vector3((Math.random()-0.5)*1.7, 0.72+Math.random()*0.26, 0.5).unproject(camera);
     v.sub(camera.position).normalize();
@@ -150,7 +152,8 @@ export function buildEnv(scene, camera){
   terrain.receiveShadow = true;
   scene.add(terrain);
   const cliffBase = loadTex('rock_face_diff.jpg', 6, 3, true);
-  const mMatBase = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false });
+  // unlit silhouettes, tinted toward the dusk sky so they read as distance haze
+  const mMatBase = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x59537a, fog: false, toneMapped: false });
   const NC = 22;
   for (let i=0;i<NC;i++){
     const a = i/NC*Math.PI*2 + (Math.random()-0.5)*0.22;

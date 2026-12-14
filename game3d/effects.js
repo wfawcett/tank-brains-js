@@ -47,6 +47,11 @@ export function buildEffects(scene){
   const scorchMat = new THREE.MeshBasicMaterial({ color: 0x2a241c, transparent: true, opacity: 0.55, depthWrite: false });
   const scorches = [];
 
+  // dusk: gunfire and explosions briefly light the whole area
+  const boomLight = new THREE.PointLight(0xff9a3c, 0, 950, 1.7);
+  const muzzleLight = new THREE.PointLight(0xffd98a, 0, 420, 1.7);
+  scene.add(boomLight, muzzleLight);
+
   // wreck emitters: tank -> smoke timer
   const wreckSmoke = new Map();
 
@@ -62,6 +67,8 @@ export function buildEffects(scene){
   }
 
   function explode(x, y, z, scale){
+    boomLight.position.set(x, height(x, z) + 26, z);
+    boomLight.intensity = Math.max(boomLight.intensity, 30000*scale);
     const n = Math.round(10*scale);
     for (let i = 0; i < n; i++){
       const a = Math.random()*Math.PI*2, sp = 40 + Math.random()*160*scale;
@@ -101,6 +108,7 @@ export function buildEffects(scene){
 
   const fx = {
     reset(){
+      boomLight.intensity = muzzleLight.intensity = 0;
       for (const p of [flash, dust, smoke, ring]) for (const q of p){ q.life = 0; q.s.visible = false; }
       for (const m of scorches){ scene.remove(m); m.material.dispose(); }
       scorches.length = 0;
@@ -114,6 +122,8 @@ export function buildEffects(scene){
     onFire(x, z, heading, tank){
       const y = height(x, z) + 19;
       const mx = x + Math.cos(heading)*4, mz = z + Math.sin(heading)*4;
+      muzzleLight.position.set(mx, y, mz);
+      muzzleLight.intensity = 6500;
       spawn(flash, mx, y, mz, 0, 0, 0, 0.12, 16, 0, 0, 'flash');
       for (let i = 0; i < 3; i++)
         spawn(dust, mx, y - 6, mz, (Math.random()-0.5)*30, 10 + Math.random()*20, (Math.random()-0.5)*30,
@@ -169,6 +179,10 @@ export function buildEffects(scene){
       }
     },
     update(dt, st){
+      boomLight.intensity *= Math.exp(-7*dt);
+      muzzleLight.intensity *= Math.exp(-16*dt);
+      if (boomLight.intensity < 20) boomLight.intensity = 0;
+      if (muzzleLight.intensity < 20) muzzleLight.intensity = 0;
       updateParticles(flash, dt);
       updateParticles(dust, dt);
       updateParticles(smoke, dt);

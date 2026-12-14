@@ -30,6 +30,7 @@ export function brainSeekDestroy(){
       } else {
         locked = null;
         c.radarHeading = s.radarHeading + 0.7;
+        c.turretHeading = c.radarHeading;              // flashlight sweeps
         const nearWall = s.x < -HALF + 150 || s.x > HALF - 150 || s.z < -HALF + 150 || s.z > HALF - 150;
         if (nearWall){ c.speed = 0.6; c.heading = Math.atan2(-s.z, -s.x); }
         else { c.speed = 0.6; c.heading = s.heading + 0.35; }
@@ -60,7 +61,7 @@ export function brainCamper(){
         }
       } else {
         c.radarHeading = s.radarHeading + 0.45;
-        c.turretHeading = s.heading;
+        c.turretHeading = c.radarHeading;              // flashlight sweeps
       }
     }
   };
@@ -90,8 +91,7 @@ export function brainDodger(){
       } else {
         c.heading = Math.atan2(wp.z - s.z, wp.x - s.x);
         c.speed = 0.75;
-        c.turretHeading = s.heading;
-        c.radarHeading = s.radarHeading + 0.5;
+        c.turretHeading = c.radarHeading = s.radarHeading + 0.5;   // flashlight sweeps
       }
     }
   };
@@ -111,6 +111,7 @@ export function brainRusher(){
         if (Math.abs(u.diff(bearing, s.turretHeading)) < 0.12) c.fire = 1;
       } else {
         c.radarHeading = s.radarHeading + 0.6;
+        c.turretHeading = c.radarHeading;              // flashlight sweeps
         c.speed = 0.9;
         const nearWall = s.x < -HALF + 150 || s.x > HALF - 150 || s.z < -HALF + 150 || s.z > HALF - 150;
         if (nearWall) c.heading = Math.atan2(-s.z, -s.x);
@@ -145,6 +146,7 @@ export function brainSniper(){
           c.fire = 1;
       } else {
         c.radarHeading = s.radarHeading + 0.55;
+        c.turretHeading = c.radarHeading;              // flashlight sweeps
         c.speed = 0.5;
         const wall = s.x < -HALF + 160 || s.x > HALF - 160 || s.z < -HALF + 160 || s.z > HALF - 160;
         c.heading = wall ? Math.atan2(-s.z, -s.x) : s.heading + 0.3;
@@ -163,6 +165,7 @@ export function brainHitRun(){
       if (!t){
         phase = 'approach';
         c.radarHeading = s.radarHeading + 0.6;
+        c.turretHeading = c.radarHeading;              // flashlight sweeps
         c.speed = 0.85;
         const wall = s.x < -HALF + 150 || s.x > HALF - 150 || s.z < -HALF + 150 || s.z > HALF - 150;
         c.heading = wall ? Math.atan2(-s.z, -s.x) : s.heading + 0.35;
@@ -202,6 +205,7 @@ export function brainBerserker(){
         c.intent = 'CHARGE ' + t.name;
       } else {
         c.radarHeading = s.radarHeading + 0.65;
+        c.turretHeading = c.radarHeading;              // flashlight sweeps
         c.speed = 0.95;
         const wall = s.x < -HALF + 140 || s.x > HALF - 140 || s.z < -HALF + 140 || s.z > HALF - 140;
         c.heading = wall ? Math.atan2(-s.z, -s.x) : s.heading + 0.3;
@@ -238,7 +242,7 @@ export function brainAmbusher(){
       if (u.dist(s.x, s.z, px, pz) > 60){
         c.speed = 0.8;
         c.heading = Math.atan2(pz - s.z, px - s.x);
-        c.radarHeading = s.heading;
+        c.radarHeading = c.turretHeading = s.heading;         // light follows the hull while moving
       } else {
         c.speed = 0;
         c.heading = Math.atan2(-s.z, -s.x);                    // face the middle, wait
@@ -357,9 +361,11 @@ export function compileCustom(code){
 }
 
 export const BRAIN_TEMPLATE = `// Your brain — you are the engineer!
+// It's dusk: your flashlight IS your sensor. You only see enemies inside the
+// cone your TURRET points at (~57° wide, ~430 range), so sweep the turret.
 // sensors: { t, dt, health, energy, speed, x, z, heading, turretHeading, radarHeading,
 //            arena:{width,height}, self:{id,name,color},
-//            radar:[{ id, name, x, z, distance, heading, health }],  // nearest first (FOV/range limited)
+//            radar:[{ id, name, x, z, distance, heading, health }],  // lit enemies, nearest first
 //            near:[{ x, z, r, distance, bearing }] }                 // obstacles within ~220px, nearest first
 // command: mutate → { speed(-1..1), heading(rad|null), turretHeading(rad|null),
 //                     radarHeading(rad|null), fire(0..1 power), intent(string) }
@@ -368,7 +374,7 @@ export const BRAIN_TEMPLATE = `// Your brain — you are the engineer!
 const brain = {
   name: 'My Brain',
   tick(s, c, u){
-    const t = s.radar[0];                       // nearest visible enemy (or undefined)
+    const t = s.radar[0];                       // nearest lit enemy (or undefined)
     if (t){
       c.turretHeading = c.radarHeading = t.heading;
       c.heading = Math.atan2(s.z - t.z, s.x - t.x);   // back away while facing them
@@ -376,7 +382,7 @@ const brain = {
       if (Math.abs(u.diff(t.heading, s.turretHeading)) < 0.1) c.fire = 0.9;
       c.intent = 'kiting ' + t.name;
     } else {
-      c.radarHeading = s.radarHeading + 0.6;    // sweep for enemies
+      c.radarHeading = c.turretHeading = s.radarHeading + 0.6;   // sweep the flashlight
       c.speed = 0.7;
       c.heading = Math.atan2(-s.z, -s.x);       // patrol toward the center
       c.intent = 'patrolling';

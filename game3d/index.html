@@ -58,9 +58,10 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xd9cbaa, 1800, 4200);
+scene.fog = new THREE.Fog(0x221d33, 1500, 4000);
 const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 1, 9000);
 // overview framing: base direction scaled at runtime so the full 1400x1400
 // arena fits the frustum at any window aspect
@@ -90,15 +91,17 @@ function fitOverview(){
 fitOverview();
 const camTgt = OV_TGT.clone();
 camera.lookAt(camTgt);
-const sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
-sun.position.set(-420, 520, -260);
+// dusk: sun almost gone, cool moon-ish fill, faint ambient — the tank
+// flashlights (tanks.js) do the real lighting
+const sun = new THREE.DirectionalLight(0xff7a3c, 0.55);
+sun.position.set(-620, 210, -380);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left:-760, right:760, top:760, bottom:-760, near:100, far:2200 });
 sun.shadow.bias = -0.0004;
-const fill = new THREE.DirectionalLight(0xbfc8d4, 0.75);
+const fill = new THREE.DirectionalLight(0x5a6aa8, 0.22);
 fill.position.set(400, 300, 600);
-scene.add(sun, fill, new THREE.HemisphereLight(0xc9d4de, 0x8f7f5c, 0.95));
+scene.add(sun, fill, new THREE.HemisphereLight(0x39406b, 0x2a2318, 0.38));
 const env = buildEnv(scene, camera);
 buildProps(scene);
 const fx = buildEffects(scene);
@@ -127,8 +130,8 @@ function rebuild(){
   fx.reset();
   match.obstacleGroup = buildObstacles(scene, match.obstacles);
   for (const t of match.tanks){
-    const { group, turret } = makeTank(t.color);
-    t.mesh = group; t.turret = turret;
+    const { group, turret, spot, halo } = makeTank(t.color);
+    t.mesh = group; t.turret = turret; t.spot = spot; t.halo = halo;
     t.mesh.scale.setScalar(1.45);
     t.mesh.position.set(t.x, 0, t.z);
     scene.add(group);
@@ -293,6 +296,8 @@ function loop(){
     t.mesh.rotation.y = headingToRotY(t.heading);
     t.turret.rotation.y = headingToRotY(t.turretHeading) - headingToRotY(t.heading);
     if (!t.alive){
+      if (t.spot) t.spot.visible = false;               // no light from a wreck
+      if (t.halo) t.halo.visible = false;
       if (!t.wrecked){
         t.wrecked = true;
         t.mesh.rotation.z = 0.28 * (Math.random() < 0.5 ? -1 : 1);

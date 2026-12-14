@@ -59,7 +59,9 @@ function sense(st, s, obstacles){
     const d = dist(s.x, s.z, o.x, o.z);
     if (d > RADAR_RANGE) continue;
     const bearing = Math.atan2(o.z - s.z, o.x - s.x);
-    if (Math.abs(diff(bearing, s.radarHeading)) > FOV/2) continue;
+    // dusk rule: the flashlight IS the gun — a tank is only sensed inside the
+    // turret's light cone (the rendered spotlight uses the same FOV/range)
+    if (Math.abs(diff(bearing, s.turretHeading)) > FOV/2) continue;
     if (losBlocked(s.x, s.z, o.x, o.z, obstacles)) continue;
     contacts.push({ id: o.id, name: o.name, x: o.x, z: o.z, distance: d, heading: bearing, health: o.health });
   }

@@ -67,7 +67,19 @@ export function makeTank(color){
   bar.rotation.x = Math.PI/2;
   add(new THREE.BoxGeometry(2.4, 2.4, 3.4), trackMat, 0, 0, 19, turret);
   g.traverse(o => { if (o.isMesh){ o.castShadow = o.receiveShadow = true; } });
-  return { group: g, turret };
+  // dusk flashlight: cone matches the sim's vision (sim.js FOV / RADAR_RANGE),
+  // so whatever the light touches is exactly what the tank can sense
+  const spot = new THREE.SpotLight(0xffeecb, 4200, 480, 0.5, 0.42, 1.5);
+  spot.position.set(0, 4, 3);
+  const spotTgt = new THREE.Object3D();
+  spotTgt.position.set(0, -8, 240);            // aims slightly down the barrel line
+  turret.add(spot, spotTgt);
+  spot.target = spotTgt;
+  // faint team-colored halo so the tank itself is never fully invisible
+  const halo = new THREE.PointLight(color, 300, 170, 2);
+  halo.position.set(0, 20, 0);
+  g.add(halo);
+  return { group: g, turret, spot, halo };
 }
 
 // sim heading h (dir = cos h, sin h on x,z) -> mesh rotation.y
