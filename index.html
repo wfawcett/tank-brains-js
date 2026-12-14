@@ -1,2124 +1,341 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<link rel="icon" href="data:,">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tank Battle — a pure-HTML cartoon tank game</title>
+<html><head><meta charset="utf-8"><title>Tank Battle 3D</title>
 <style>
-  :root{
-    --ink:#2b2b2b; --paper:#fdf6e3; --paper2:#f4ead0; --olive:#3f4a2a;
-    --red:#e8564a; --blue:#4aa3e8; --yellow:#f2c94c; --green:#7ac74f;
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{
-    margin:0; font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif; color:var(--ink);
-    background:radial-gradient(1200px 700px at 50% -10%, #5a6a3c 0%, var(--olive) 55%, #2c341d 100%);
-    overflow:hidden;
-  }
-  #app{display:flex; flex-direction:column; height:100%; padding:10px; gap:10px}
-  header{
-    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
-    background:var(--paper); border:3px solid var(--ink); border-radius:14px;
-    padding:8px 12px; box-shadow:0 4px 0 rgba(0,0,0,.35);
-  }
-  h1{
-    margin:0 10px 0 0; font-size:26px; letter-spacing:1px; color:#fff;
-    -webkit-text-stroke:2px var(--ink); text-shadow:3px 3px 0 rgba(0,0,0,.35);
-    transform:rotate(-1.5deg);
-  }
-  h1 small{display:block; font-size:11px; letter-spacing:.4px; -webkit-text-stroke:0; color:#7a6547; text-shadow:none}
-  button,select{
-    font:inherit; font-weight:bold; color:var(--ink); background:var(--paper2);
-    border:3px solid var(--ink); border-radius:10px; padding:6px 12px; cursor:pointer;
-    box-shadow:0 3px 0 rgba(0,0,0,.3);
-  }
-  button:hover{background:#fff}
-  button:active{transform:translateY(2px); box-shadow:0 1px 0 rgba(0,0,0,.3)}
-  button.on{background:var(--yellow)}
-  select{padding:6px 8px}
-  .spacer{flex:1}
-  main{display:flex; gap:10px; flex:1; min-height:0}
-  aside{
-    width:290px; display:flex; flex-direction:column; gap:10px; overflow-y:auto; padding-right:2px;
-  }
-  .panel{
-    background:var(--paper); border:3px solid var(--ink); border-radius:14px;
-    box-shadow:0 4px 0 rgba(0,0,0,.35); padding:10px;
-  }
-  .panel h2{margin:0 0 8px; font-size:15px; letter-spacing:.6px; text-transform:uppercase}
-  #minimap{display:block; width:100%; height:auto; border:3px solid var(--ink); border-radius:10px; background:#20291a}
-  .card{margin-bottom:8px}
-  .card:last-child{margin-bottom:0}
-  .card.dead{opacity:.55; filter:grayscale(.6)}
-  .card-head{display:flex; align-items:center; gap:7px; margin-bottom:5px}
-  .dot{width:14px;height:14px;border-radius:50%;border:2.5px solid var(--ink);flex:none}
-  .card-head b{font-size:15px}
-  .brain-label{font-size:11px; color:#6b6350; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  .badge{font-size:10px; font-weight:bold; border:2px solid var(--ink); border-radius:8px; padding:1px 6px; background:#fff}
-  .badge.human{background:var(--yellow)}
-  .badge.err{background:var(--red); color:#fff}
-  .bar{height:14px; border:2.5px solid var(--ink); border-radius:8px; background:#e6dcc0; overflow:hidden; margin-bottom:4px}
-  .bar i{display:block; height:100%; width:100%}
-  .bar.hp i{background:linear-gradient(#8ee08a,#4caf50)}
-  .bar.en i{background:linear-gradient(#9fd8ff,#3d9be9)}
-  .card-stats{display:flex; gap:10px; font-size:12px; margin-top:2px}
-  .intent{font-size:11px; color:#6b6350; font-style:italic; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  #stage{position:relative; flex:1; min-width:0; background:var(--paper); border:3px solid var(--ink); border-radius:14px; box-shadow:0 4px 0 rgba(0,0,0,.35); overflow:hidden}
-  #gameCanvas{display:block; width:100%; height:100%}
-  #seedChip{position:absolute; left:10px; bottom:8px; font-size:11px; background:rgba(253,246,227,.9); border:2px solid var(--ink); border-radius:8px; padding:2px 8px}
-  #banner{
-    position:absolute; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:12px;
-    background:rgba(43,43,43,.45); text-align:center;
-  }
-  #banner.show{display:flex}
-  #bannerText{
-    font-size:44px; color:#fff; -webkit-text-stroke:2.5px var(--ink); text-shadow:4px 4px 0 rgba(0,0,0,.4);
-    transform:rotate(-2deg); background:none; padding:10px 26px; border-radius:16px;
-  }
-  #editor{
-    position:absolute; top:10px; right:10px; width:min(560px, 92%); max-height:calc(100% - 20px);
-    display:none; flex-direction:column; gap:8px; background:var(--paper); border:3px solid var(--ink);
-    border-radius:14px; padding:10px; box-shadow:0 6px 0 rgba(0,0,0,.4); z-index:5;
-  }
-  #editor.show{display:flex}
-  #editor h2{margin:0; font-size:15px}
-  #brainCode{
-    width:100%; height:300px; resize:vertical; font:12px/1.45 Consolas,Menlo,monospace;
-    border:3px solid var(--ink); border-radius:10px; padding:8px; background:#fffdf5; color:#222;
-  }
-  #editorErr{margin:0; font:11px/1.4 Consolas,monospace; color:#a03020; white-space:pre-wrap; max-height:70px; overflow:auto}
-  .row{display:flex; gap:8px; flex-wrap:wrap}
-  @media (max-width:900px){ aside{width:220px} h1{font-size:20px} }
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif}
+canvas{display:block}
+#bar{position:absolute;top:10px;left:10px;display:flex;gap:6px;align-items:center;z-index:5}
+#bar button,#bar select{background:#1d232bcc;color:#e8e2d2;border:1px solid #555;border-radius:6px;padding:5px 10px;cursor:pointer;font-size:13px}
+#bar button:hover{background:#333c}
+#bar button.on{background:#7a5c1e;border-color:#d8a818}
+#chip{color:#cfc6ae;font-size:12px;background:#1d232bcc;padding:5px 9px;border-radius:6px}
+#mm{position:absolute;top:10px;right:10px;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.22),0 4px 16px rgba(0,0,0,.4);z-index:5}
+#cards{position:absolute;left:10px;top:56px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.card{background:#14181fd9;border:1px solid #3a4149;border-radius:8px;padding:6px 9px;width:190px;color:#ddd;font-size:12px}
+.card.dead{opacity:.45}
+.card .nm{font-weight:700;display:flex;align-items:center;gap:6px}
+.card .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.card .br{color:#9aa4ae;font-size:11px}
+.card .badge{margin-left:auto;font-size:10px;padding:1px 6px;border-radius:8px;background:#333}
+.card .badge.you{background:#7a5c1e}
+.bar2{height:6px;border-radius:3px;background:#222;margin-top:3px;overflow:hidden}
+.bar2 i{display:block;height:100%}
+.hp i{background:#7dc464}.en i{background:#4aa3e8}
+.card .st{color:#b8b2a2;margin-top:3px}
+#banner{position:absolute;inset:0;display:none;place-items:center;z-index:9;background:#0006}
+#banner .box{background:#181d24f2;border:1px solid #666;border-radius:14px;padding:28px 44px;text-align:center;color:#f0ead8}
+#banner h1{margin:0 0 14px;font-size:30px}
+#banner button{background:#7a5c1e;color:#fff;border:none;border-radius:8px;padding:9px 18px;margin:0 5px;cursor:pointer;font-size:15px}
+#hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);color:#d8d0bc99;font-size:12px;z-index:5}
 </style>
-</head>
-<body>
-<div id="app">
-  <header>
-    <h1>TANK BATTLE<small>pure html · no dependencies · edit the brains!</small></h1>
-    <button id="btnPlay" title="Pause / resume (P)">⏸ Pause</button>
-    <button id="btnRestart" title="Restart with the same arena and brains">↻ Restart</button>
-    <button id="btnArena" title="Generate a brand new arena">🗺 New arena</button>
-    <select id="selSpeed" title="Simulation speed">
-      <option value="1">1× speed</option>
-      <option value="2">2× speed</option>
-      <option value="4">4× speed</option>
-    </select>
-    <span class="spacer"></span>
-    <button id="btnHuman" title="Take manual control of Tank 1 (H)">🎮 Drive Tank 1</button>
-    <button id="btnEdit" title="Write your own JavaScript brain for Tank 1">🧠 Edit brain</button>
-  </header>
-  <main>
-    <aside>
-      <div class="panel">
-        <h2>Top down view</h2>
-        <canvas id="minimap" width="520" height="520"></canvas>
-      </div>
-      <div class="panel" id="cardsPanel">
-        <h2>Tank stats</h2>
-        <div id="cards"></div>
-      </div>
-    </aside>
-    <section id="stage">
-      <canvas id="gameCanvas"></canvas>
-      <div id="seedChip"></div>
-      <div id="banner"><div id="bannerText"></div><button id="btnAgain">↻ Play again</button></div>
-      <div id="editor">
-        <h2>🧠 Custom brain for Tank 1 (JavaScript)</h2>
-        <textarea id="brainCode" spellcheck="false"></textarea>
-        <pre id="editorErr"></pre>
-        <div class="row">
-          <button id="btnApplyBrain">✔ Apply &amp; restart</button>
-          <button id="btnResetBrain">Reset template</button>
-          <span class="spacer"></span>
-          <button id="btnCloseEditor">Close</button>
-        </div>
-      </div>
-    </section>
-  </main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head><body>
+<div id="bar" style="display:none">
+  <button id="btnPause">Pause</button>
+  <button id="btnRestart">Restart</button>
+  <button id="btnNew">New game</button>
+  <select id="selSpeed"><option>1×</option><option>2×</option><option>4×</option></select>
+  <button id="btnCam">Overview (Esc)</button>
+  <span id="chip"></span>
 </div>
-<script>
-'use strict';
-/* ============================================================
-   TANK BATTLE — a tiny cartoon tank game in one HTML file.
-   Brains are plain JavaScript: tick(sensors, command, utils).
-   ============================================================ */
+<canvas id="mm" width="200" height="200" style="display:none"></canvas>
+<div id="cards" style="display:none"></div>
+<div id="banner"><div class="box"><h1 id="bnTxt"></h1><button id="btnAgain">Play again</button><button id="btnNew2">New game</button><button id="btnSetup2">⚙ Setup</button></div></div>
+<div id="hint" style="display:none">Click a tank or its stats card to lock on · 1-5 jump · Esc / Overview button returns</div>
+<script type="module">
+import * as THREE from 'three';
+import { buildEnv, height as heightY } from './env.js';
+import { buildProps } from './props.js';
+import { buildObstacles, RING_R } from './arena.js';
+import { makeTank, headingToRotY } from './tanks.js';
+import { buildEffects } from './effects.js';
+import { newMatch, step, DT, TIME_LIMIT, TEAMS } from './sim.js';
+import { BRAIN_LIB, loadCustoms, compileCustom, pushRecent } from './brains.js';
+import { initGarage, garageShow, getRoster } from './setup.js';
 
-// ---------- small utilities ----------
-const TAU = Math.PI * 2;
-const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
-const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
-const normAngle = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
-const diff = (target, current) => normAngle(target - current);
-function mulberry32(seed){
-  let t = seed >>> 0;
-  return function(){
-    t += 0x6D2B79F5;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// ---------- game constants ----------
-const W = 1400, H = 1400;            // arena size in world units
-const TANK_R = 20;                   // collision radius
-const MAX_SPEED = 150;               // units / second
-const ACCEL = 320;
-const TURN_RATE = 2.6;               // rad/s hull
-const TURRET_RATE = 3.2;             // rad/s turret
-const RADAR_RATE = 3.6;              // rad/s radar sweep
-const RADAR_RANGE = 430;
-const FOV = 1.0;                     // radar field of view (rad)
-const SHELL_SPEED = 480;
-const FIRE_CD = 0.4;                 // seconds between shots
-const ENERGY_MAX = 100, REGEN = 14;
-const COST_MIN = 18, COST_MAX = 40;  // energy cost at power 0..1
-const DMG_MIN = 8, DMG_MAX = 38;     // damage at power 0..1
-const HP_MAX = 100;
-const TIME_LIMIT = 150;              // seconds before most-health wins
-const OBSTACLE_COUNT = 14;
-const DT = 1 / 60;                   // fixed simulation step
-
-const TEAMS = [
-  { name:'Red',    body:'#e8564a', dark:'#b23a30', track:'#7c2d26' },
-  { name:'Blue',   body:'#4aa3e8', dark:'#2f7cb8', track:'#275f8c' },
-  { name:'Yellow', body:'#f2c94c', dark:'#c9a12f', track:'#96771f' },
-  { name:'Green',  body:'#7ac74f', dark:'#559a35', track:'#3d7026' },
-];
-const INK = '#2b2b2b';
-
-// ---------- arena generation (seeded) ----------
-function generateArena(seed){
-  const rnd = mulberry32(seed);
-  const spawns = [
-    { x:190, y:190 }, { x:W-190, y:190 }, { x:190, y:H-190 }, { x:W-190, y:H-190 },
-  ];
-  const obstacles = [];
-  let attempts = 0;
-  while (obstacles.length < OBSTACLE_COUNT && attempts++ < 800){
-    const roll = rnd();
-    const type = roll < 0.4 ? 'tree' : (roll < 0.75 ? 'rock' : 'crate');
-    const r = type === 'tree' ? 26 + rnd()*14 : type === 'rock' ? 30 + rnd()*26 : 24 + rnd()*10;
-    const x = 90 + rnd()*(W-180), y = 90 + rnd()*(H-180);
-    if (spawns.some(s => dist(s.x, s.y, x, y) < 240)) continue;
-    if (obstacles.some(o => dist(o.x, o.y, x, y) < o.r + r + 75)) continue;
-    const verts = [];
-    for (let i = 0; i < 9; i++) verts.push(0.78 + rnd()*0.4);   // lumpy rock silhouette
-    obstacles.push({ x, y, r, type, verts, sway: rnd()*TAU });
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x514a66, 1600, 4200);
+const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 1, 9000);
+// overview framing: base direction scaled at runtime so the full 1400x1400
+// arena fits the frustum at any window aspect
+const OV_TGT = new THREE.Vector3(0, 0, 0);
+const OV_POS = new THREE.Vector3(0, 650, 1250);   // shallower pitch: keeps a sky band in frame for the aurora
+const OV_DIR = OV_POS.clone().normalize();
+const OV_DIST = OV_POS.length();
+const OV_CORNERS = [[-700,-700],[700,-700],[-700,700],[700,700]];
+function fitOverview(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  let s = 1;
+  for (let i = 0; i < 14; i++){
+    OV_POS.copy(OV_DIR).multiplyScalar(OV_DIST * s);
+    camera.position.copy(OV_POS);
+    camera.lookAt(OV_TGT);
+    camera.updateMatrixWorld();
+    let ok = true;
+    for (const [cx, cz] of OV_CORNERS){
+      const v = new THREE.Vector3(cx, 0, cz).project(camera);
+      if (Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95){ ok = false; break; }
+    }
+    if (ok) break;
+    s *= 1.07;
   }
-  return { obstacles, spawns };
 }
-// ---------- brains ----------
-// Every brain is { name, tick(sensors, command, utils) }.
-// sensors:  { t, dt, health, energy, speed, x, y, heading, turretHeading, radarHeading,
-//             arena:{width,height}, self:{id,name,color},
-//             radar:[{ id, name, x, y, distance, heading, health }] }   // nearest first
-// command:  mutate any of { speed(-1..1), heading(rad|null), turretHeading(rad|null),
-//             radarHeading(rad|null), fire(0..1 power), intent(string) }
-// utils:    { diff(target,current), norm(a), dist(ax,ay,bx,by), clamp(v,a,b), TAU }
+fitOverview();
+const camTgt = OV_TGT.clone();
+camera.lookAt(camTgt);
+// dusk, mid-strength: warm low sun + cool fill, ambient halfway between day
+// and the first dark pass — tank flashlights still do the close work
+const sun = new THREE.DirectionalLight(0xffc384, 1.5);
+sun.position.set(-620, 210, -380);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left:-760, right:760, top:760, bottom:-760, near:100, far:2200 });
+sun.shadow.bias = -0.0004;
+const fill = new THREE.DirectionalLight(0x8490c0, 0.55);
+fill.position.set(400, 300, 600);
+scene.add(sun, fill, new THREE.HemisphereLight(0x6a72a0, 0x5c5138, 0.62));
+const env = buildEnv(scene, camera);
+buildProps(scene);
+const fx = buildEffects(scene);
 
-function brainSeekDestroy(){
-  let locked = null;
-  return {
-    name: 'Seek & Destroy',
-    tick(s, c, u){
-      const contacts = s.radar;
-      if (contacts.length){
-        const target = contacts[0];
-        locked = target.id;
-        c.radarHeading = target.heading;
-        c.turretHeading = target.heading;
-        const towardCenter = Math.atan2(H/2 - s.y, W/2 - s.x);
-        if (target.distance < 150){                       // too close: back off while facing them
-          c.speed = -0.7;
-          c.heading = target.heading;
-        } else if (s.x < 130 || s.x > W-130 || s.y < 130 || s.y > H-130){
-          c.speed = 0.8;                                  // near a wall: head inward
-          c.heading = towardCenter;
-        } else {
-          c.speed = target.distance > 320 ? 1 : 0.55;    // close the distance
-          c.heading = target.heading;
-        }
-        if (Math.abs(u.diff(target.heading, s.turretHeading)) < 0.09)
-          c.fire = u.clamp(target.distance / 480, 0.35, 1);
-        c.intent = 'engaging ' + target.name;
-      } else {
-        locked = null;
-        c.radarHeading = s.radarHeading + 0.7;           // keep sweeping
-        c.speed = 0.6;
-        if (s.x < 150 || s.x > W-150 || s.y < 150 || s.y > H-150)
-          c.heading = Math.atan2(H/2 - s.y, W/2 - s.x);
-        else
-          c.heading = s.heading + 0.35;                  // lazy patrol curve
-        c.intent = 'sweeping for targets';
-      }
-    }
-  };
+// ---- match state ----
+let seed = 12345, match = null, paused = false, speedMult = 1, acc = 0;
+let phase = 'setup', chaseIdx = -1;
+
+function brainFactoryFor(entry){
+  const lib = BRAIN_LIB.find(b => b.key === entry.brainKey);
+  if (lib) return lib.factory;
+  const c = loadCustoms()[entry.brainKey];
+  if (c) return () => { try { return compileCustom(c.code); } catch { return BRAIN_LIB[0].factory(); } };
+  return BRAIN_LIB[0].factory;
 }
 
-function brainCamper(){
-  let anchor = null, jitter = 0;
-  return {
-    name: 'Camper',
-    tick(s, c, u){
-      if (!anchor) anchor = { x: s.x + (Math.random()-0.5)*300, y: s.y + (Math.random()-0.5)*300 };
-      const dAnchor = u.dist(s.x, s.y, anchor.x, anchor.y);
-      if (dAnchor > 70){
-        c.heading = Math.atan2(anchor.y - s.y, anchor.x - s.x);
-        c.speed = 0.8;
-        c.intent = 'moving to camp spot';
-      } else {
-        c.speed = 0;
-        c.intent = 'holding position';
-      }
-      const contacts = s.radar;
-      if (contacts.length){
-        const t = contacts[0];
-        c.radarHeading = t.heading;
-        c.turretHeading = t.heading;
-        jitter += s.dt;
-        if (Math.abs(u.diff(t.heading, s.turretHeading)) < 0.07)
-          c.fire = u.clamp(1 - t.distance / RADAR_RANGE + 0.3, 0.4, 1);
-        // back away a little when they get close
-        if (t.distance < 200){
-          c.heading = Math.atan2(s.y - t.y, s.x - t.x);
-          c.speed = 0.6;
-          c.intent = 'spooked — resetting';
-        }
-      } else {
-        c.radarHeading = s.radarHeading + 0.45;
-        c.turretHeading = s.heading;
-        c.intent = 'watching the door';
-      }
-    }
-  };
-}
-
-function brainDodger(){
-  let target = null, retarget = 0;
-  return {
-    name: 'Dodger',
-    tick(s, c, u){
-      retarget -= s.dt;
-      if (!target || retarget <= 0){
-        target = { x: 120 + Math.random()*(W-240), y: 120 + Math.random()*(H-240) };
-        retarget = 1.6 + Math.random()*1.6;
-      }
-      let hx = Math.atan2(target.y - s.y, target.x - s.x);
-      const contacts = s.radar;
-      if (contacts.length){
-        const t = contacts[0];
-        // strafe perpendicular to the nearest threat and keep distance
-        const away = Math.atan2(s.y - t.y, s.x - t.x);
-        hx = u.normAngle(away + (Math.sin(s.t*1.7) > 0 ? 1 : -1) * 1.15);
-        c.turretHeading = t.heading;
-        if (Math.abs(u.diff(t.heading, s.turretHeading)) < 0.1 && t.distance < 430)
-          c.fire = u.clamp(1 - t.distance/500, 0.3, 0.9);
-        c.intent = 'dodging ' + t.name;
-      } else {
-        c.turretHeading = s.heading;
-        c.radarHeading = s.radarHeading + 0.5;
-        c.intent = 'weaving';
-      }
-      if (u.dist(s.x, s.y, target.x, target.y) < 90) retarget = 0;
-      c.heading = hx;
-      c.speed = contacts.length ? 1 : 0.75;
-    }
-  };
-}
-
-function brainRusher(){
-  return {
-    name: 'Rusher',
-    tick(s, c, u){
-      const contacts = s.radar;
-      if (contacts.length){
-        const t = contacts[0];
-        c.radarHeading = t.heading;
-        c.turretHeading = t.heading;
-        if (t.distance > 170){
-          c.heading = t.heading;                          // charge!
-          c.speed = 1;
-          c.intent = 'charging ' + t.name;
-        } else {
-          c.heading = u.normAngle(t.heading + Math.PI/2); // circle-strafe at knife range
-          c.speed = 0.85;
-          c.intent = 'circling for the kill';
-        }
-        if (Math.abs(u.diff(t.heading, s.turretHeading)) < 0.12) c.fire = 1;
-      } else {
-        c.radarHeading = s.radarHeading + 0.6;
-        c.speed = 0.9;
-        c.heading = s.x < 150 || s.x > W-150 || s.y < 150 || s.y > H-150
-          ? Math.atan2(H/2 - s.y, W/2 - s.x)
-          : s.heading + 0.3;
-        c.intent = 'hunting';
-      }
-    }
-  };
-}
-
-const DEFAULT_BRAINS = [brainSeekDestroy, brainCamper, brainDodger, brainRusher];
-
-const CUSTOM_TEMPLATE = `// Custom brain for Tank 1 — you are the engineer!
-// sensors: { t, dt, health, energy, speed, x, y, heading, turretHeading, radarHeading,
-//            arena:{width,height}, self:{id,name,color},
-//            radar:[{ id, name, x, y, distance, heading, health }] }  // nearest first
-// command: mutate → { speed(-1..1), heading(rad|null), turretHeading(rad|null),
-//                     radarHeading(rad|null), fire(0..1 power), intent(string) }
-const brain = {
-  name: 'My Brain',
-  tick(s, c, u){
-    const t = s.radar[0];                       // nearest visible enemy (or undefined)
-    if (t){
-      c.turretHeading = t.heading;              // point the gun at them
-      c.radarHeading   = t.heading;
-      c.heading        = Math.atan2(s.y - t.y, s.x - t.x);  // back away while facing
-      c.speed          = -0.8;
-      if (Math.abs(u.diff(t.heading, s.turretHeading)) < 0.1) c.fire = 0.9;
-      c.intent = 'kiting ' + t.name;
-    } else {
-      c.radarHeading = s.radarHeading + 0.6;    // sweep for enemies
-      c.speed        = 0.7;
-      c.heading      = Math.atan2(s.arena.height/2 - s.y, s.arena.width/2 - s.x);
-      c.intent       = 'patrolling to center';
-    }
+function rebuild(){
+  if (match) for (const t of match.tanks) scene.remove(t.mesh);
+  if (match && match.obstacleGroup) scene.remove(match.obstacleGroup);
+  match = newMatch(seed, getRoster().map(r => ({
+    name: r.name.trim() || TEAMS[r.team].name,
+    team: r.team,
+    makeBrain: brainFactoryFor(r),
+  })));
+  match.fx = fx;
+  fx.reset();
+  match.obstacleGroup = buildObstacles(scene, match.obstacles);
+  for (const t of match.tanks){
+    const { group, turret, spot, halo } = makeTank(t.color);
+    t.mesh = group; t.turret = turret; t.spot = spot; t.halo = halo;
+    t.mesh.scale.setScalar(1.45);
+    t.mesh.position.set(t.x, 0, t.z);
+    scene.add(group);
   }
-};
-`;
-
-// ---------- match state ----------
-const match = {
-  tanks: [], shells: [], particles: [], obstacles: [], spawns: [],
-  seed: 1, tick: 0, time: 0, running: true, speedMult: 1, over: false, winner: null,
-};
-
-function makeTank(i, spawn, brain){
-  const toCenter = Math.atan2(H/2 - spawn.y, W/2 - spawn.x);
-  return {
-    id: i, name: TEAMS[i].name, color: TEAMS[i],
-    x: spawn.x, y: spawn.y, heading: toCenter, speed: 0,
-    turretHeading: toCenter, radarHeading: toCenter + (i%2 ? 1.2 : -1.2),
-    health: HP_MAX, energy: ENERGY_MAX, cooldown: 0,
-    alive: true, kills: 0, brainErrors: 0, lastIntent: '',
-    brain, human: false, dustTimer: 0, smokeTimer: 0,
-  };
-}
-
-function newMatch(seed){
-  match.seed = seed;
-  groundSeed = -1;   // force ground + obstacle sprites to rebuild for the fresh match
-  const arena = generateArena(seed);
-  match.obstacles = arena.obstacles;
-  match.spawns = arena.spawns;
-  match.tanks = [];
-  match.shells = [];
-  match.particles = [];
-  match.tick = 0; match.time = 0; match.over = false; match.winner = null;
-  for (let i = 0; i < 4; i++){
-    let brain;
-    if (i === 0 && customBrain) brain = makeCustomBrain();
-    else brain = DEFAULT_BRAINS[i]();
-    match.tanks.push(makeTank(i, arena.spawns[i], brain));
-  }
+  acc = 0; chaseIdx = -1;
+  document.getElementById('banner').style.display = 'none';
   buildCards();
-  updateSeedChip();
-  hideBanner();
 }
 
-// ---------- sensing ----------
-function losClear(x1, y1, x2, y2){
-  for (const o of match.obstacles){
-    const dx = x2 - x1, dy = y2 - y1;
-    const len2 = dx*dx + dy*dy || 1;
-    let t = ((o.x - x1)*dx + (o.y - y1)*dy) / len2;
-    t = clamp(t, 0, 1);
-    const px = x1 + t*dx, py = y1 + t*dy;
-    if (dist(px, py, o.x, o.y) < o.r * 0.85) return false;
-  }
-  return true;
+const HUD_IDS = ['bar', 'mm', 'cards', 'hint'];
+function setHudVisible(v){
+  for (const id of HUD_IDS) document.getElementById(id).style.display = v ? '' : 'none';
 }
 
-function scanRadar(t){
-  const out = [];
-  for (const other of match.tanks){
-    if (!other.alive || other.id === t.id) continue;
-    const d = dist(t.x, t.y, other.x, other.y);
-    if (d > RADAR_RANGE) continue;
-    const bearing = Math.atan2(other.y - t.y, other.x - t.x);
-    if (Math.abs(diff(bearing, t.radarHeading)) > FOV/2) continue;
-    if (!losClear(t.x, t.y, other.x, other.y)) continue;
-    out.push({ id: other.id, name: other.name, x: other.x, y: other.y,
-               distance: d, heading: bearing, health: other.health });
-  }
-  out.sort((a, b) => a.distance - b.distance);
-  return out;
+function startBattle(){
+  phase = 'battle';
+  for (const r of getRoster()) pushRecent(r.brainKey);
+  garageShow(false);
+  setHudVisible(true);
+  rebuild();
 }
 
-function buildSensors(t, contacts){
-  return {
-    t: match.time, dt: DT,
-    health: t.health, energy: t.energy, speed: t.speed,
-    x: t.x, y: t.y, heading: t.heading,
-    turretHeading: t.turretHeading, radarHeading: t.radarHeading,
-    arena: { width: W, height: H },
-    self: { id: t.id, name: t.name, color: t.color.body },
-    radar: contacts,
-  };
+function backToSetup(){
+  phase = 'setup';
+  garageShow(true);
+  setHudVisible(false);
+  document.getElementById('banner').style.display = 'none';
+  rebuild();
 }
 
-const UTILS = { diff, normAngle, dist, clamp, TAU };
-// ---------- simulation ----------
-function applyCommand(t, c){
-  if (c.heading != null){
-    const d = diff(c.heading, t.heading);
-    const mx = TURN_RATE * DT;
-    t.heading = normAngle(t.heading + clamp(d, -mx, mx));
-  }
-  const targetSpeed = clamp(c.speed == null ? 0 : c.speed, -1, 1) * MAX_SPEED;
-  t.speed += clamp(targetSpeed - t.speed, -ACCEL*DT, ACCEL*DT);
-  if (Math.abs(t.speed) < 2 && Math.abs(targetSpeed) < 2) t.speed = 0;
-
-  t.x += Math.cos(t.heading) * t.speed * DT;
-  t.y += Math.sin(t.heading) * t.speed * DT;
-  collideTank(t);
-
-  if (c.turretHeading != null){
-    const d = diff(c.turretHeading, t.turretHeading);
-    const mx = TURRET_RATE * DT;
-    t.turretHeading = normAngle(t.turretHeading + clamp(d, -mx, mx));
-  }
-  if (c.radarHeading != null){
-    const d = diff(c.radarHeading, t.radarHeading);
-    const mx = RADAR_RATE * DT;
-    t.radarHeading = normAngle(t.radarHeading + clamp(d, -mx, mx));
-  }
-
-  t.energy = Math.min(ENERGY_MAX, t.energy + REGEN*DT);
-  t.cooldown = Math.max(0, t.cooldown - DT);
-  if (c.fire > 0 && t.cooldown <= 0){
-    const power = clamp(c.fire, 0, 1);
-    const cost = COST_MIN + (COST_MAX-COST_MIN)*power;
-    if (t.energy >= cost){
-      fireShell(t, power);
-      t.energy -= cost;
-      t.cooldown = FIRE_CD;
-    }
-  }
-  t.lastIntent = c.intent || '';
-}
-
-function collideTank(t){
-  // arena bounds
-  const m = TANK_R + 6;
-  if (t.x < m){ t.x = m; t.speed *= 0.4; }
-  if (t.x > W-m){ t.x = W-m; t.speed *= 0.4; }
-  if (t.y < m){ t.y = m; t.speed *= 0.4; }
-  if (t.y > H-m){ t.y = H-m; t.speed *= 0.4; }
-  // obstacles
-  for (const o of match.obstacles){
-    const d = dist(t.x, t.y, o.x, o.y);
-    const minD = TANK_R + o.r*0.82;
-    if (d < minD && d > 0.01){
-      const nx = (t.x - o.x)/d, ny = (t.y - o.y)/d;
-      t.x = o.x + nx*minD; t.y = o.y + ny*minD;
-      t.speed *= 0.5;
-    }
-  }
-  // other tanks
-  for (const other of match.tanks){
-    if (other === t || !other.alive) continue;
-    const d = dist(t.x, t.y, other.x, other.y);
-    const minD = TANK_R*2 + 4;
-    if (d < minD && d > 0.01){
-      const nx = (t.x - other.x)/d, ny = (t.y - other.y)/d;
-      const push = (minD - d)/2;
-      t.x += nx*push; t.y += ny*push;
-      other.x -= nx*push; other.y -= ny*push;
-    }
-  }
-}
-
-function fireShell(t, power){
-  const len = 30; // barrel length in world units
-  const x = t.x + Math.cos(t.turretHeading)*len;
-  const y = t.y + Math.sin(t.turretHeading)*len;
-  match.shells.push({ x, y, heading: t.turretHeading, power, owner: t.id, trail: [] });
-  // muzzle flash particles
-  for (let i = 0; i < 6; i++){
-    const a = t.turretHeading + (Math.random()-0.5)*0.8;
-    const sp = 120 + Math.random()*180;
-    match.particles.push({ x, y, z: 14, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, vz: 60+Math.random()*80,
-      r: 3+Math.random()*3, color: i%2 ? '#ffd54a' : '#ff9838', ttl: 0.25+Math.random()*0.15, maxTtl: 0.4, type:'flash' });
-  }
-  // instantaneous light burst at the muzzle + barrel smoke
-  match.particles.push({ x, y, z: 14, vx: 0, vy: 0, vz: 0, r: 17, color: '#ffd98a',
-    ttl: 0.09, maxTtl: 0.09, type: 'mflash' });
-  for (let i = 0; i < 2; i++){
-    match.particles.push({ x, y, z: 12, vx: Math.cos(t.turretHeading)*(24+i*18), vy: Math.sin(t.turretHeading)*(24+i*18), vz: 18,
-      r: 3.5+i, color: '#8a8274', ttl: 0.6+i*0.3, maxTtl: 0.6+i*0.3, type: 'smoke' });
-  }
-}
-
-function updateShells(){
-  for (let i = match.shells.length-1; i >= 0; i--){
-    const s = match.shells[i];
-    s.trail.push({ x:s.x, y:s.y });
-    if (s.trail.length > 6) s.trail.shift();
-    if (match.tick % 3 === 0 && match.particles.length < 320){     // faint vapour trail
-      match.particles.push({ x:s.x, y:s.y, z:8, vx:0, vy:0, vz:6,
-        r:2.5, color:'#cfc6b4', ttl:0.45, maxTtl:0.45, type:'vapor' });
-    }
-    s.x += Math.cos(s.heading)*SHELL_SPEED*DT;
-    s.y += Math.sin(s.heading)*SHELL_SPEED*DT;
-
-    // bounds
-    if (s.x < 0 || s.x > W || s.y < 0 || s.y > H){
-      explode(s.x, s.y, 0.5); match.shells.splice(i,1); continue;
-    }
-    // obstacles
-    let hit = false;
-    for (const o of match.obstacles){
-      if (dist(s.x, s.y, o.x, o.y) < o.r + 4){ explode(s.x, s.y, 0.6); hit = true; break; }
-    }
-    if (hit){ match.shells.splice(i,1); continue; }
-    // tanks
-    for (const t of match.tanks){
-      if (!t.alive || t.id === s.owner) continue;
-      if (dist(s.x, s.y, t.x, t.y) < TANK_R + 4){
-        const dmg = DMG_MIN + (DMG_MAX-DMG_MIN)*s.power;
-        t.health -= dmg;
-        explode(s.x, s.y, 0.8);
-        if (t.health <= 0){ killTank(t, s.owner); }
-        match.shells.splice(i,1); hit = true; break;
-      }
-    }
-    if (hit) continue;
-  }
-}
-
-function killTank(victim, killerId){
-  victim.alive = false;
-  victim.health = 0;
-  // big explosion
-  for (let i = 0; i < 24; i++){
-    const a = Math.random()*TAU;
-    const sp = 80 + Math.random()*260;
-    match.particles.push({ x:victim.x, y:victim.y, z:10+Math.random()*20,
-      vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, vz:120+Math.random()*200,
-      r:4+Math.random()*6, color: i%3===0 ? '#e8632c' : (i%3===1 ? '#f2a33c' : '#6b5a44'),
-      ttl:0.6+Math.random()*0.5, maxTtl:1.1, type:'debris' });
-  }
-  match.particles.push({ x:victim.x, y:victim.y, z:20, vx:0, vy:0, vz:0, r:8, color:'#fff', ttl:0.3, maxTtl:0.3, type:'ring' });
-  match.shake = Math.min(1.2, (match.shake || 0) + 0.8);
-  for (let i = 0; i < 10; i++){
-    const a = Math.random()*TAU, sp = 120+Math.random()*240;
-    match.particles.push({ x:victim.x, y:victim.y, z:12, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, vz:160+Math.random()*180,
-      r:1.3, color:'#ffcf6a', ttl:0.5+Math.random()*0.4, maxTtl:0.9, type:'spark' });
-  }
-  if (killerId != null){
-    const killer = match.tanks.find(t => t.id === killerId);
-    if (killer) killer.kills++;
-  }
-  checkWin();
-}
-
-function explode(x, y, scale){
-  bakeCrater(x, y, scale);
-  match.shake = Math.min(1.2, (match.shake || 0) + 0.35*scale);
-  for (let i = 0; i < 10*scale; i++){
-    const a = Math.random()*TAU;
-    const sp = 60 + Math.random()*180*scale;
-    match.particles.push({ x, y, z:8+Math.random()*12, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, vz:80+Math.random()*140,
-      r:3+Math.random()*4*scale, color: i%2 ? '#ff9838' : '#ffc107', ttl:0.35+Math.random()*0.25, maxTtl:0.6, type:'flash' });
-  }
-  // blast dust plume: rises, expands, settles
-  for (let i = 0; i < 6*scale; i++){
-    const a = Math.random()*TAU;
-    const sp = (30 + Math.random()*50)*scale;
-    match.particles.push({ x: x + Math.cos(a)*6*scale, y: y + Math.sin(a)*6*scale, z: 4,
-      vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, vz: 50+Math.random()*60,
-      r: 6+Math.random()*5*scale, color: '#b09a72', ttl: 0.9+Math.random()*0.5, maxTtl: 1.4, type: 'plume' });
-  }
-  // embers
-  for (let i = 0; i < 6*scale; i++){
-    const a = Math.random()*TAU, sp = 100+Math.random()*220;
-    match.particles.push({ x, y, z: 8, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, vz: 140+Math.random()*160,
-      r: 1.2+Math.random()*1.2, color: '#ffb347', ttl: 0.4+Math.random()*0.4, maxTtl: 0.8, type: 'spark' });
-  }
-}
-
-function updateParticles(){
-  for (let i = match.particles.length-1; i >= 0; i--){
-    const p = match.particles[i];
-    p.ttl -= DT;
-    if (p.ttl <= 0){ match.particles.splice(i,1); continue; }
-    if (p.type === 'ring'){ p.r += 280*DT; continue; }
-    p.x += p.vx*DT; p.y += p.vy*DT; p.z += p.vz*DT;
-    if (p.type === 'smoke' || p.type === 'vapor' || p.type === 'plume'){   // buoyant, expands as it rises
-      p.vz *= 1 - 1.2*DT;
-      p.r += (p.type === 'plume' ? 10 : p.type === 'vapor' ? 6 : 7)*DT;
-      continue;
-    }
-    if (p.type === 'wind'){                       // linear drift with a slow sine wander
-      p.y += Math.sin(match.time*0.8 + p.ph)*12*DT;
-      continue;
-    }
-    if (p.type === 'mflash'){ continue; }
-    p.vz -= 500*DT; // gravity
-    if (p.z < 0){ p.z = 0; p.vz *= -0.3; p.vx *= 0.7; p.vy *= 0.7; }
-  }
-}
-
-function checkWin(){
-  const alive = match.tanks.filter(t => t.alive);
-  if (alive.length <= 1){
-    match.over = true;
-    match.winner = alive[0] || null;
-    showBanner();
-  }
-}
-
-function stepSim(){
-  if (!match.running || match.over) return;
-  match.tick++;
-  match.time += DT;
-
-  // time limit: most health wins
-  if (match.time >= TIME_LIMIT){
-    const alive = match.tanks.filter(t => t.alive);
-    if (alive.length > 1){
-      alive.sort((a,b) => b.health - a.health);
-      match.over = true;
-      match.winner = alive[0];
-      showBanner();
-      return;
-    }
-  }
-
-  // each tank senses, thinks, acts
-  for (const t of match.tanks){
-    if (!t.alive) continue;
-    const contacts = scanRadar(t);
-    let cmd = { speed:0, heading:null, turretHeading:null, radarHeading:null, fire:0, intent:'' };
-    if (t.human){
-      cmd = humanCommand(t);
-    } else {
-      try{
-        t.brain.tick(buildSensors(t, contacts), cmd, UTILS);
-      } catch(e){
-        t.brainErrors++;
-        console.warn('Brain error in tank', t.id, e);
-      }
-    }
-    applyCommand(t, cmd);
-
-    // dust when moving fast
-    if (Math.abs(t.speed) > 60){
-      t.dustTimer -= DT;
-      if (t.dustTimer <= 0){
-        t.dustTimer = 0.08;
-        const bx = t.x - Math.cos(t.heading)*18, by = t.y - Math.sin(t.heading)*18;
-        match.particles.push({ x:bx+(Math.random()-0.5)*10, y:by+(Math.random()-0.5)*10, z:2,
-          vx:(Math.random()-0.5)*30, vy:(Math.random()-0.5)*30, vz:20+Math.random()*30,
-          r:4+Math.random()*3, color:'#c8b184', ttl:0.4+Math.random()*0.2, maxTtl:0.6, type:'dust' });
-      }
-    }
-  }
-
-  updateShells();
-  updateParticles();
-
-  // wreck smoke for dead tanks
-  for (const t of match.tanks){
-    if (!t.alive){
-      t.smokeTimer -= DT;
-      if (t.smokeTimer <= 0){
-        t.smokeTimer = 0.3;
-        match.particles.push({ x:t.x+(Math.random()-0.5)*8, y:t.y+(Math.random()-0.5)*8, z:12,
-          vx:(Math.random()-0.5)*15, vy:(Math.random()-0.5)*15, vz:40+Math.random()*30,
-          r:6+Math.random()*4, color:'#5c564c', ttl:1.2+Math.random()*0.6, maxTtl:1.8, type:'smoke' });
-      }
-    }
-  }
-}
-
-// ---------- human control (Tank 1) ----------
-const keys = {};
-let mouseWorld = { x: W/2, y: H/2 };
-let firing = false;
-
-function humanCommand(t){
-  const c = { speed:0, heading:null, turretHeading:null, radarHeading:t.turretHeading, fire:0, intent:'you!' };
-  let thr = 0, turn = 0;
-  if (keys['w'] || keys['arrowup']) thr += 1;
-  if (keys['s'] || keys['arrowdown']) thr -= 1;
-  if (keys['a'] || keys['arrowleft']) turn -= 1;
-  if (keys['d'] || keys['arrowright']) turn += 1;
-  c.speed = thr;
-  if (turn) c.heading = normAngle(t.heading + turn*0.9);
-  // turret follows mouse
-  c.turretHeading = Math.atan2(mouseWorld.y - t.y, mouseWorld.x - t.x);
-  c.radarHeading = c.turretHeading;
-  if (firing || keys[' ']) c.fire = 1;
-  return c;
-}
-
-document.addEventListener('keydown', e => {
-  keys[e.key.toLowerCase()] = true;
-  if (e.key === 'p' || e.key === 'P') togglePause();
-  if (e.key === 'h' || e.key === 'H') toggleHuman();
-});
-document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-
-const stageEl = document.getElementById('stage');
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
-
-canvas.addEventListener('mousemove', e => {
-  const rect = canvas.getBoundingClientRect();
-  const sx = (e.clientX - rect.left) * (canvas.width / rect.width);
-  const sy = (e.clientY - rect.top) * (canvas.height / rect.height);
-  mouseWorld = unproject(sx, sy);
-});
-canvas.addEventListener('mousedown', () => { firing = true; });
-canvas.addEventListener('mouseup', () => { firing = false; });
-canvas.addEventListener('mouseleave', () => { firing = false; });
-// ---------- isometric rendering ----------
-const ISO_COS = Math.cos(Math.PI/6);  // 0.866
-const ISO_SIN = Math.sin(Math.PI/6);  // 0.5
-let view = { scale:1, offX:0, offY:0 };
-
-/* ============================================================
-   PROCEDURAL TERRAIN & SPRITES — all generated at boot into
-   offscreen canvases. No external assets, no dependencies.
-   Sun from upper-left; shadows fall to the lower-right.
-   ============================================================ */
-const SPR = 3;                  // sprite pixels per world unit
-const GROUND_RES = 1024;        // ground texture resolution
-let groundCanvas = null, groundCtx = null, groundSeed = -1;
-const tankSprites = [];         // [team] -> { hull, turret, wreck }
-
-function mkCanvas(w, h){
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
-  return c;
-}
-// lighten (f > 1) or darken (f < 1) a #rrggbb colour
-function shade(hex, f){
-  const n = parseInt(hex.slice(1), 16);
-  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
-  const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
-  const b = Math.min(255, Math.round((n & 255) * f));
-  return 'rgb(' + r + ',' + g + ',' + b + ')';
-}
-// five-pointed star: builds the path, fills when `fill` is given
-function drawStar(c, x, y, r, fill){
-  c.beginPath();
-  for (let i = 0; i < 10; i++){
-    const a = -Math.PI/2 + i*Math.PI/5;
-    const rr = i % 2 ? r*0.42 : r;
-    const px = x + Math.cos(a)*rr, py = y + Math.sin(a)*rr;
-    i ? c.lineTo(px, py) : c.moveTo(px, py);
-  }
-  c.closePath();
-  if (fill){ c.fillStyle = fill; c.fill(); }
-}
-// smooth multi-octave value noise in [0,1]
-function makeNoise(rnd, cells){
-  const g = [];
-  for (let i = 0; i <= cells; i++){ g[i] = []; for (let j = 0; j <= cells; j++) g[i][j] = rnd(); }
-  return (x, y) => {
-    x = clamp(x, 0, 0.9999); y = clamp(y, 0, 0.9999);
-    const fx = x*cells, fy = y*cells;
-    const x0 = Math.floor(fx), y0 = Math.floor(fy);
-    const tx = fx-x0, ty = fy-y0;
-    const sx = tx*tx*(3-2*tx), sy = ty*ty*(3-2*ty);
-    const a = g[x0][y0], b = g[x0+1][y0], c = g[x0][y0+1], d = g[x0+1][y0+1];
-    return a + (b-a)*sx + (c-a)*sy + (a-b-c+d)*sx*sy;
-  };
-}
-function buildGround(){
-  const G = GROUND_RES, k = G / W;
-  const rnd = mulberry32(match.seed * 7 + 13);
-  groundCanvas = mkCanvas(G, G);
-  const g = groundCanvas.getContext('2d');
-  // sand base: fbm colour stretched into wind streaks
-  const N = 256;
-  const n1 = makeNoise(rnd, 5), n2 = makeNoise(rnd, 11), n3 = makeNoise(rnd, 29);
-  const nc = mkCanvas(N, N), nx = nc.getContext('2d');
-  const img = nx.createImageData(N, N);
-  for (let y = 0; y < N; y++){
-    for (let x = 0; x < N; x++){
-      const u = x / N, v = y / N;
-      const streak = n1(u*0.35, v*1.7)*0.5 + n2(u, v)*0.35 + n3(u*1.3, v*1.3)*0.15;
-      const t = clamp((streak - 0.25) * 1.7, 0, 1);
-      const i = (y * N + x) * 4;
-      img.data[i] = 184 + t*48; img.data[i+1] = 162 + t*44; img.data[i+2] = 110 + t*40;
-      img.data[i+3] = 255;
-    }
-  }
-  nx.putImageData(img, 0, 0);
-  g.drawImage(nc, 0, 0, G, G);
-  // pebble speckle
-  for (let i = 0; i < 5200; i++){
-    const x = rnd()*G, y = rnd()*G, s = rnd() < 0.85 ? 1 : 2;
-    g.fillStyle = rnd() < 0.5 ? 'rgba(118,98,64,0.16)' : 'rgba(242,228,188,0.18)';
-    g.fillRect(x, y, s, s);
-    if (s === 2 && rnd() < 0.6){                        // micro shadow, sun from upper-left
-      g.fillStyle = 'rgba(90,74,48,0.20)';
-      g.fillRect(x + 2, y + 1, 2, 1.5);
-    }
-  }
-  // fine sand-grain film over everything baked so far
-  for (let i = 0; i < 9000; i++){
-    g.fillStyle = rnd() < 0.5 ? 'rgba(255,244,210,0.05)' : 'rgba(96,80,52,0.05)';
-    g.fillRect(rnd()*G, rnd()*G, 1, 1);
-  }
-  // dry grass tufts scattered across the sand
-  g.lineWidth = 1;
-  for (let i = 0; i < 70; i++){
-    const x = rnd()*G, y = rnd()*G;
-    for (let b = 0; b < 5; b++){
-      g.strokeStyle = rnd() < 0.5 ? 'rgba(152,134,82,0.50)' : 'rgba(112,106,64,0.45)';
-      const a = -Math.PI/2 + (b-2)*0.35 + (rnd()-0.5)*0.3;
-      const len = (3 + rnd()*5) * k;
-      g.beginPath(); g.moveTo(x, y);
-      g.lineTo(x + Math.cos(a)*len, y + Math.sin(a)*len); g.stroke();
-    }
-  }
-  // wind-blown sand ripples
-  g.lineWidth = 2.2*k;
-  for (let y = 0; y < G; y += (10 + rnd()*10)*k){
-    const ra = 0.035 + rnd()*0.035;
-    g.strokeStyle = 'rgba(109,92,60,' + ra.toFixed(3) + ')';
-    g.beginPath();
-    for (let x = 0; x <= G; x += 8*k){
-      const yy = y + Math.sin(x*0.012/k + y*0.05/k)*4*k;
-      x === 0 ? g.moveTo(x, yy) : g.lineTo(x, yy);
-    }
-    g.stroke();
-    g.strokeStyle = 'rgba(255,240,200,' + (ra*0.8).toFixed(3) + ')';
-    g.beginPath();
-    for (let x = 0; x <= G; x += 8*k){
-      const yy = y - 2*k + Math.sin(x*0.012/k + y*0.05/k)*4*k;
-      x === 0 ? g.moveTo(x, yy) : g.lineTo(x, yy);
-    }
-    g.stroke();
-  }
-  // soft cloud-shadow mottling
-  for (let i = 0; i < 9; i++){
-    const x = rnd()*G, y = rnd()*G, r = (140 + rnd()*260)*k;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, 'rgba(96,84,54,0.15)');
-    gr.addColorStop(1, 'rgba(96,84,54,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-  }
-  // large-scale albedo variation: redder and greener sand zones
-  for (let i = 0; i < 4; i++){
-    const x = rnd()*G, y = rnd()*G, r = (200 + rnd()*300)*k;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, i % 2 ? 'rgba(150,110,70,0.10)' : 'rgba(140,140,90,0.08)');
-    gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-  }
-  // mineral / salt crust patches with cracked interiors
-  for (let i = 0; i < 5; i++){
-    const cx = rnd()*G, cy = rnd()*G, cr = (60 + rnd()*90)*k;
-    g.beginPath();
-    for (let j = 0; j <= 12; j++){
-      const a = j/12*TAU, rr = cr*(0.8 + rnd()*0.35);
-      const px = cx + Math.cos(a)*rr, py = cy + Math.sin(a)*rr*0.7;
-      j ? g.lineTo(px, py) : g.moveTo(px, py);
-    }
-    g.closePath();
-    g.fillStyle = 'rgba(232,222,196,0.06)'; g.fill();
-    g.strokeStyle = 'rgba(196,184,156,0.10)'; g.lineWidth = 1; g.stroke();
-    g.strokeStyle = 'rgba(178,166,138,0.10)';
-    for (let j = 0; j < 4; j++){
-      const a = rnd()*TAU;
-      g.beginPath();
-      g.moveTo(cx + Math.cos(a)*cr*0.1, cy + Math.sin(a)*cr*0.07);
-      g.lineTo(cx + Math.cos(a)*cr*0.75, cy + Math.sin(a)*cr*0.55);
-      g.stroke();
-    }
-  }
-  // winding dirt tracks with tyre ruts
-  for (let p = 0; p < 3; p++){
-    const pts = [];
-    let x = p === 0 ? -40 : rnd()*W, y = p === 0 ? rnd()*H : -40;
-    let dir = p === 0 ? 0 : Math.PI/2;
-    while (x < W + 60 && y < H + 60){
-      pts.push({ x, y });
-      dir += (rnd() - 0.5) * 0.9;
-      x += Math.cos(dir) * 46; y += Math.sin(dir) * 46;
-    }
-    const path = (wd, col, al) => {
-      g.strokeStyle = col; g.globalAlpha = al; g.lineWidth = wd*k;
-      g.lineCap = g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(pts[0].x*k, pts[0].y*k);
-      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x*k, pts[i].y*k);
-      g.stroke(); g.globalAlpha = 1;
-    };
-    path(52, '#b49b6d', 0.35); path(34, '#ab9265', 0.55); path(20, '#a08757', 0.7);
-    g.fillStyle = 'rgba(110,90,56,0.5)';
-    for (let i = 1; i < pts.length; i++){
-      const a = pts[i-1], b = pts[i];
-      const ang = Math.atan2(b.y-a.y, b.x-a.x);
-      const ox = Math.cos(ang + Math.PI/2), oy = Math.sin(ang + Math.PI/2);
-      for (const off of [-6, 6]){
-        g.save();
-        g.translate(b.x*k + ox*off*k, b.y*k + oy*off*k); g.rotate(ang);
-        g.fillRect(-4*k, -1.2*k, 8*k, 2.4*k);
-        g.restore();
-      }
-    }
-  }
-  // edge wear
-  g.strokeStyle = 'rgba(70,58,36,0.30)'; g.lineWidth = 30*k; g.strokeRect(0, 0, G, G);
-  // baked obstacle shadows (static scenery)
-  for (const o of match.obstacles){
-    const h = o.type === 'tree' ? o.r*1.15 : o.r*0.7;
-    const sx = (o.x + h*0.55)*k, sy = (o.y + h*0.38)*k;
-    const rr = Math.max(o.r*1.05, o.r*0.72)*k;
-    const gr = g.createRadialGradient(sx, sy, 0, sx, sy, rr);
-    gr.addColorStop(0, 'rgba(40,32,18,0.32)');
-    gr.addColorStop(0.7, 'rgba(40,32,18,0.18)');
-    gr.addColorStop(1, 'rgba(40,32,18,0)');
-    g.save();
-    g.translate(sx, sy); g.scale(o.r*1.05/(rr/k), o.r*0.72/(rr/k)); g.translate(-sx, -sy);
-    g.fillStyle = gr; g.beginPath(); g.arc(sx, sy, rr, 0, TAU); g.fill();
-    g.restore();
-    g.fillStyle = 'rgba(34,26,14,0.28)';                // contact occlusion at the base
-    g.beginPath(); g.ellipse(o.x*k, o.y*k, o.r*0.62*k, o.r*0.42*k, 0, 0, TAU); g.fill();
-  }
-  groundCtx = g;
-  groundSeed = match.seed;
-}
-// burn decal, baked into the ground when a tank dies
-function bakeScorch(x, y){
-  if (!groundCtx) return;
-  const k = GROUND_RES / W, g = groundCtx;
-  const gr = g.createRadialGradient(x*k, y*k, 0, x*k, y*k, 44*k);
-  gr.addColorStop(0, 'rgba(22,16,9,0.55)');
-  gr.addColorStop(0.6, 'rgba(30,22,12,0.28)');
-  gr.addColorStop(1, 'rgba(30,22,12,0)');
-  g.fillStyle = gr; g.beginPath(); g.arc(x*k, y*k, 44*k, 0, TAU); g.fill();
-}
-// press tread marks into the ground texture under moving tanks
-function bakeTreads(){
-  if (!groundCtx) return;
-  const k = GROUND_RES / W, g = groundCtx;
-  for (const t of match.tanks){
-    if (!t.alive || Math.abs(t.speed) < 30) continue;
-    const ca = Math.cos(t.heading), sa = Math.sin(t.heading);
-    for (const off of [-12.5, 12.5]){
-      const x = t.x - ca*10 - sa*off, y = t.y - sa*10 + ca*off;
-      g.save();
-      g.translate(x*k, y*k); g.rotate(t.heading);
-      g.fillStyle = 'rgba(92,74,46,' + (0.10 + Math.random()*0.09).toFixed(3) + ')';
-      g.fillRect(-3.5*k, -2.4*k, 7*k, 4.8*k);
-      g.restore();
-    }
-  }
-}
-// small impact crater decal where a shell lands
-function bakeCrater(x, y, scale){
-  if (!groundCtx) return;
-  const k = GROUND_RES / W, g = groundCtx;
-  const r = (15 + Math.random()*9) * scale;
-  const gr = g.createRadialGradient(x*k, y*k, 0, x*k, y*k, r*k);
-  gr.addColorStop(0, 'rgba(50,38,22,0.50)');
-  gr.addColorStop(0.65, 'rgba(82,66,40,0.25)');
-  gr.addColorStop(1, 'rgba(82,66,40,0)');
-  g.fillStyle = gr; g.beginPath(); g.arc(x*k, y*k, r*k, 0, TAU); g.fill();
-  // sunlit rim arc on the upper-left side + ejecta rays
-  g.strokeStyle = 'rgba(236,222,182,0.20)'; g.lineWidth = 1.6*k;
-  g.beginPath(); g.arc(x*k, y*k, r*0.8*k, Math.PI*0.9, Math.PI*1.7); g.stroke();
-  g.strokeStyle = 'rgba(56,44,26,0.22)'; g.lineWidth = 1.2*k;
-  for (let i = 0; i < 8; i++){
-    const a = Math.random()*TAU;
-    g.beginPath();
-    g.moveTo(x*k + Math.cos(a)*r*0.5*k, y*k + Math.sin(a)*r*0.5*k);
-    g.lineTo(x*k + Math.cos(a)*r*1.15*k, y*k + Math.sin(a)*r*1.15*k);
-    g.stroke();
-  }
-}
-
-// ---- obstacle sprites (origin = ground contact point, bottom-centre) ----
-function palmSprite(o, rnd){
-  const r = o.r, H = r*2.4, wid = r*3.6;
-  const cv = mkCanvas(wid*SPR, (H*1.5 + r*0.3)*SPR), c = cv.getContext('2d');
-  c.scale(SPR, SPR); c.translate(wid/2, H*1.5);
-  c.lineJoin = c.lineCap = 'round';
-  // trunk: curved, ringed
-  const tx = r*0.18;
-  c.strokeStyle = '#7a5c3a'; c.lineWidth = r*0.22;
-  c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(tx*0.4, -H*0.55, tx, -H*0.92); c.stroke();
-  c.strokeStyle = 'rgba(60,42,24,0.55)'; c.lineWidth = 1;
-  for (let i = 1; i < 7; i++){
-    const t = i/7, yy = -H*0.92*t, xx = tx*t*t;
-    c.beginPath(); c.arc(xx, yy, r*0.13 - i*0.008, 0.2, Math.PI - 0.2); c.stroke();
-  }
-  // fronds: pinnate — a rib with angled leaflets, plus drooping dead ones
-  const topX = tx, topY = -H*0.92;
-  const frond = (a, len, col, droop, leaflets) => {
-    const ex = topX + Math.cos(a)*len, ey = topY + Math.sin(a)*len*0.75 + len*droop;
-    const mx = topX + Math.cos(a)*len*0.55, my = topY + Math.sin(a)*len*0.5 - len*0.22;
-    c.strokeStyle = shade(col, 0.8); c.lineWidth = 1.1;               // rib
-    c.beginPath(); c.moveTo(topX, topY); c.quadraticCurveTo(mx, my, ex, ey); c.stroke();
-    for (let i = 1; i <= leaflets; i++){                              // leaflets along the rib
-      const t = i / (leaflets + 1);
-      const qx = (1-t)*(1-t)*topX + 2*(1-t)*t*mx + t*t*ex;
-      const qy = (1-t)*(1-t)*topY + 2*(1-t)*t*my + t*t*ey;
-      const ta = Math.atan2(2*(1-t)*(my-topY) + 2*t*(ey-my), 2*(1-t)*(mx-topX) + 2*t*(ex-mx));
-      const ll = len*0.34*Math.sin(Math.PI*Math.min(1, t*1.15)) + 1.5;
-      for (const s2 of [-1, 1]){
-        const la = ta + s2*(1.05 + rnd()*0.25);
-        c.strokeStyle = i % 2 ? col : shade(col, 1.12);
-        c.lineWidth = 1.15;
-        c.beginPath(); c.moveTo(qx, qy);
-        c.quadraticCurveTo(qx + Math.cos(la)*ll*0.6, qy + Math.sin(la)*ll*0.6 - ll*0.12,
-                           qx + Math.cos(la)*ll, qy + Math.sin(la)*ll - ll*0.3);
-        c.stroke();
-      }
-    }
-  };
-  for (let i = 0; i < 10; i++){
-    const a = -Math.PI/2 + (i - 4.5)*0.38 + (rnd()-0.5)*0.12;
-    frond(a, r*(1.0 + rnd()*0.55), i % 2 ? '#52703a' : '#617f46', 0.28, 14);
-  }
-  // sun-bleached dead fronds drooping at the crown
-  frond(Math.PI*0.78, r*0.9, '#a08c54', 0.55, 8);
-  frond(Math.PI*0.22, r*0.85, '#8f7d4a', 0.6, 8);
-  // crown sheath + date cluster
-  c.fillStyle = '#6d5a36';
-  c.beginPath(); c.ellipse(topX, topY + 1, r*0.2, r*0.16, 0, 0, TAU); c.fill();
-  for (let i = 0; i < 4; i++){
-    c.fillStyle = i % 2 ? '#8a6a34' : '#75582a';
-    c.beginPath(); c.arc(topX + (rnd()-0.5)*r*0.34, topY + r*0.14 + rnd()*r*0.16, r*0.09, 0, TAU); c.fill();
-  }
-  return { cv, ox: wid/2*SPR, oy: H*1.5*SPR };
-}
-function bushSprite(o, rnd){
-  const r = o.r, cv = mkCanvas(r*2.6*SPR, r*2.6*SPR), c = cv.getContext('2d');
-  c.scale(SPR, SPR); c.translate(r*1.3, r*1.6);
-  c.lineJoin = 'round';
-  const blobs = 6 + Math.floor(rnd()*3);
-  const PAL = ['#465f31', '#52703a', '#5d7d42', '#68894b', '#77905a'];
-  const DRY = ['#8a8a52', '#9a945e'];
-  // woody twigs poking through the foliage
-  c.strokeStyle = 'rgba(88,70,44,0.7)'; c.lineWidth = 0.8;
-  for (let i = 0; i < 5; i++){
-    const a = rnd()*TAU, d = r*(0.2 + rnd()*0.5);
-    c.beginPath(); c.moveTo(0, 0);
-    c.quadraticCurveTo(Math.cos(a)*d*0.5, -r*0.3 + Math.sin(a)*d*0.3,
-                       Math.cos(a)*d, -r*0.45 + Math.sin(a)*d*0.4);
-    c.stroke();
-  }
-  // leaf clusters stippled dot-by-dot instead of solid masses
-  for (let i = 0; i < blobs; i++){
-    const a = rnd()*TAU, d = rnd()*r*0.62;
-    const bx = Math.cos(a)*d, by = Math.sin(a)*d*0.7 - r*0.4;
-    const br = r*(0.30 + rnd()*0.26);
-    const dots = 26 + Math.floor(rnd()*14);
-    for (let j = 0; j < dots; j++){
-      const la = rnd()*TAU, ld = Math.sqrt(rnd())*br;
-      const lx = bx + Math.cos(la)*ld, ly = by + Math.sin(la)*ld*0.8;
-      const sun = (ly - by) / br;                       // top leaves catch the sun, dry out
-      c.fillStyle = sun < -0.35 ? (rnd() < 0.5 ? DRY[0] : DRY[1])
-                  : (rnd() < 0.35 ? shade(PAL[Math.floor(rnd()*PAL.length)], 1.25)
-                                  : PAL[Math.floor(rnd()*PAL.length)]);
-      c.beginPath(); c.arc(lx, ly, 0.9 + rnd()*1.1, 0, TAU); c.fill();
-    }
-  }
-  // shaded underside wash
-  c.fillStyle = 'rgba(22,32,14,0.18)';
-  c.beginPath(); c.ellipse(0, -r*0.16, r*0.8, r*0.38, 0, 0, TAU); c.fill();
-  // dry grass blades poking out
-  c.strokeStyle = 'rgba(172,154,94,0.75)'; c.lineWidth = 0.5;
-  for (let i = 0; i < 12; i++){
-    const a = rnd()*TAU, d = r*(0.45 + rnd()*0.55);
-    const gx = Math.cos(a)*d, gy = Math.sin(a)*d*0.6 - r*0.3;
-    c.beginPath(); c.moveTo(gx, gy);
-    c.lineTo(gx + (rnd()-0.5)*2.4, gy - 2 - rnd()*2.6); c.stroke();
-  }
-  return { cv, ox: r*1.3*SPR, oy: r*1.6*SPR };
-}
-function rockSprite(o, rnd){
-  const r = o.r, cv = mkCanvas(r*2.4*SPR, r*2.2*SPR), c = cv.getContext('2d');
-  c.scale(SPR, SPR); c.translate(r*1.2, r*1.2);
-  c.lineJoin = 'round';
-  const poly = (off, col) => {
-    c.beginPath();
-    for (let i = 0; i < o.verts.length; i++){
-      const a = (i/o.verts.length)*TAU;
-      const rr = r*o.verts[i];
-      const px = Math.cos(a)*rr + off, py = Math.sin(a)*rr*0.72 + off*0.6;
-      i ? c.lineTo(px, py) : c.moveTo(px, py);
-    }
-    c.closePath(); c.fillStyle = col; c.fill();
-  };
-  poly(2.2, '#5c5142');            // shaded underside
-  poly(0, '#8d7f6a');              // main face
-  // top-lit facet
-  c.save(); c.beginPath();
-  for (let i = 0; i < o.verts.length; i++){
-    const a = (i/o.verts.length)*TAU;
-    const rr = r*o.verts[i]*0.82;
-    const px = Math.cos(a)*rr - r*0.12, py = Math.sin(a)*rr*0.6 - r*0.2;
-    i ? c.lineTo(px, py) : c.moveTo(px, py);
-  }
-  c.closePath();
-  c.fillStyle = '#ab9c85'; c.fill();
-  c.restore();
-  // cracks + mineral speckle
-  c.strokeStyle = 'rgba(40,36,30,0.40)'; c.lineWidth = 0.6;
-  for (let i = 0; i < 3; i++){
-    const a = (i/3)*TAU + 0.4 + rnd()*0.6;
-    const r0 = r*(0.15 + rnd()*0.15), r1 = r*(0.40 + rnd()*0.18);
-    c.beginPath();
-    c.moveTo(Math.cos(a)*r0, Math.sin(a)*r0*0.72 - r*0.08);
-    c.lineTo(Math.cos(a)*r1, Math.sin(a)*r1*0.72 - r*0.12);
-    c.stroke();
-  }
-  for (let i = 0; i < 16; i++){
-    const a = rnd()*TAU, d = rnd()*r*0.7;
-    c.fillStyle = rnd() < 0.5 ? 'rgba(60,55,48,0.35)' : 'rgba(190,182,168,0.35)';
-    c.fillRect(Math.cos(a)*d, Math.sin(a)*d*0.72 - r*0.1, 1.1, 1.1);
-  }
-  // sedimentary strata across the shaded face
-  c.strokeStyle = 'rgba(70,64,56,0.30)'; c.lineWidth = 0.7;
-  for (let i = 0; i < 3; i++){
-    const yy = r*0.18 + i*r*0.16;
-    c.beginPath();
-    c.moveTo(-r*0.62, yy);
-    c.quadraticCurveTo(0, yy + r*0.10, r*0.62, yy - r*0.04);
-    c.stroke();
-  }
-  // lichen colonies on the sunlit facet
-  for (let i = 0; i < 5; i++){
-    const a = Math.PI*(1.05 + rnd()*0.7), d = r*(0.2 + rnd()*0.4);
-    const lx = Math.cos(a)*d - r*0.1, ly = Math.sin(a)*d*0.6 - r*0.18;
-    for (let j = 0; j < 6; j++){
-      c.fillStyle = rnd() < 0.5 ? 'rgba(168,178,142,0.4)' : 'rgba(140,152,116,0.35)';
-      c.beginPath(); c.arc(lx + (rnd()-0.5)*3.4, ly + (rnd()-0.5)*2.4, 0.7 + rnd()*0.9, 0, TAU); c.fill();
-    }
-  }
-  c.strokeStyle = 'rgba(30,26,20,0.35)'; c.lineWidth = 0.8;
-  poly(0, 'rgba(0,0,0,0)'); c.stroke();
-  // sand drifted against the buried edge
-  c.fillStyle = 'rgba(196,172,124,0.35)';
-  c.beginPath(); c.ellipse(r*0.1, r*0.55, r*0.85, r*0.24, 0, 0, TAU); c.fill();
-  return { cv, ox: r*1.2*SPR, oy: r*1.2*SPR };
-}
-function crateSprite(o, rnd){
-  const s = o.r*1.5, cv = mkCanvas(s*1.6*SPR, s*1.5*SPR), c = cv.getContext('2d');
-  c.scale(SPR, SPR); c.translate(s*0.8, s*1.25);
-  c.lineJoin = 'round';
-  const h = s*0.62;
-  // front face
-  c.fillStyle = '#8f744f';
-  c.fillRect(-s/2, -h, s, h);
-  c.strokeStyle = 'rgba(46,34,20,0.7)'; c.lineWidth = 1; c.strokeRect(-s/2, -h, s, h);
-  // top face
-  c.fillStyle = '#b99a6b';
-  c.beginPath();
-  c.moveTo(-s/2, -h); c.lineTo(-s/2 + s*0.22, -h - s*0.2);
-  c.lineTo(s/2 + s*0.22, -h - s*0.2); c.lineTo(s/2, -h);
-  c.closePath(); c.fill(); c.stroke();
-  // side face
-  c.fillStyle = '#7a6244';
-  c.beginPath();
-  c.moveTo(s/2, -h); c.lineTo(s/2 + s*0.22, -h - s*0.2);
-  c.lineTo(s/2 + s*0.22, -s*0.2); c.lineTo(s/2, 0);
-  c.closePath(); c.fill(); c.stroke();
-  // planks + bevel highlight
-  c.strokeStyle = 'rgba(60,44,26,0.55)'; c.lineWidth = 0.8;
-  for (let i = 1; i < 3; i++){
-    c.beginPath(); c.moveTo(-s/2 + (s/3)*i, -h); c.lineTo(-s/2 + (s/3)*i, 0); c.stroke();
-  }
-  c.strokeStyle = 'rgba(255,240,200,0.35)';
-  c.beginPath(); c.moveTo(-s/2, -h); c.lineTo(s/2, -h); c.stroke();
-  // wood grain per plank
-  c.strokeStyle = 'rgba(96,74,46,0.40)'; c.lineWidth = 0.5;
-  for (let i = 0; i < 3; i++){
-    for (let j = 0; j < 2; j++){
-      const gx = -s/2 + (s/3)*i + 3 + rnd()*(s/3 - 6);
-      const gy = -h + 3 + rnd()*(h - 6);
-      c.beginPath(); c.moveTo(gx, gy);
-      c.quadraticCurveTo(gx + 1.5, gy + 1, gx + 3 + rnd()*2, gy);
-      c.stroke();
-    }
-  }
-  // nail heads at the plank ends
-  c.fillStyle = 'rgba(52,44,34,0.8)';
-  for (let i = 0; i < 3; i++){
-    const px = -s/2 + (s/3)*i + 2;
-    c.beginPath(); c.arc(px, -h + 2, 0.7, 0, TAU); c.arc(px, -2, 0.7, 0, TAU); c.fill();
-  }
-  // metal corner brackets
-  c.strokeStyle = 'rgba(70,66,58,0.85)'; c.lineWidth = 1.4;
-  for (const [bx, by] of [[-s/2, -h], [s/2, -h]]){
-    c.beginPath(); c.moveTo(bx + (bx < 0 ? 4 : -4), by); c.lineTo(bx, by); c.lineTo(bx, by + 4); c.stroke();
-  }
-  // stencil star mark
-  drawStar(c, -s*0.12, -h*0.5, s*0.15, 'rgba(40,30,16,0.55)');
-  return { cv, ox: s*0.8*SPR, oy: s*1.25*SPR };
-}
-function buildObstacleSprites(){
-  const rnd = mulberry32(match.seed * 31 + 7);
-  for (const o of match.obstacles){
-    o.spr = o.type === 'tree' ? palmSprite(o, rnd)
-          : o.type === 'rock' ? rockSprite(o, rnd)
-          : crateSprite(o, rnd);
-    if (o.type !== 'rock' && rnd() < 0.35) o.bush = bushSprite(o, rnd); // undergrowth
-  }
-}
-// ---- tank sprites (origin = tank centre, hull faces +x) ----
-function buildTankSprites(){
-  tankSprites.length = 0;
-  for (let i = 0; i < 4; i++){
-    const tc = TEAMS[i];
-    const hull = mkCanvas(66*SPR, 46*SPR), c = hull.getContext('2d');
-    c.scale(SPR, SPR); c.translate(33, 23);
-    c.lineJoin = 'round';
-    // deterministic weathering per team
-    const wr2 = mulberry32(1000 + i*77);
-    for (const s of [-1, 1]){                               // track assemblies
-      const ty = s === 1 ? 9.5 : -16;
-      c.fillStyle = '#2e2b26';
-      roundRect(c, -22, ty, 44, 6.5, 2.5); c.fill();
-      c.strokeStyle = 'rgba(0,0,0,0.65)'; c.lineWidth = 0.8; c.stroke();
-      c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = 0.6;    // individual track links
-      for (let x = -21, li = 0; x <= 21; x += 2.2, li++){
-        c.fillStyle = li % 2 ? 'rgba(120,112,94,0.30)' : 'rgba(58,54,44,0.55)';
-        c.fillRect(x, ty + 0.6, 1.6, 5.3);
-        c.fillStyle = 'rgba(190,180,150,0.22)';                 // sunlit link edge
-        c.fillRect(x, ty + 0.6, 1.6, 0.5);
-      }
-      c.fillStyle = '#57503f';                                 // drive sprocket / idler
-      c.beginPath(); c.arc(-19.5, ty + 3.25, 2.5, 0, TAU); c.arc(19.5, ty + 3.25, 2.5, 0, TAU); c.fill();
-      c.fillStyle = 'rgba(210,200,175,0.28)';                  // sunlit track top edge
-      c.fillRect(-21, s === 1 ? ty : ty + 5.6, 42, 0.9);
-      c.fillStyle = '#5d6349';
-      c.fillRect(-22.5, s === 1 ? 8.6 : -9.8, 45, 1.2);       // fenders
-    }
-    const grad = c.createLinearGradient(0, -10, 0, 10);        // hull body (olive drab)
-    grad.addColorStop(0, '#8a8f6a'); grad.addColorStop(0.45, '#767b58'); grad.addColorStop(1, '#565b40');
-    c.fillStyle = grad;
-    roundRect(c, -20, -9.5, 40, 19, 3); c.fill();
-    c.strokeStyle = 'rgba(20,20,14,0.7)'; c.lineWidth = 1; c.stroke();
-    c.fillStyle = 'rgba(255,250,225,0.14)';                    // glacis highlight (front)
-    c.beginPath(); c.moveTo(20, -9.5); c.lineTo(13.5, -9.5); c.lineTo(13.5, 9.5); c.lineTo(20, 9.5);
-    c.closePath(); c.fill();
-    c.strokeStyle = 'rgba(20,20,14,0.35)'; c.lineWidth = 0.6;  // hull panel lines
-    c.beginPath(); c.moveTo(13.5, -9.5); c.lineTo(13.5, 9.5);
-    c.moveTo(-8, -9.5); c.lineTo(-8, 9.5); c.stroke();
-    // disruptive camo blotches, clipped to the hull
-    c.save();
-    roundRect(c, -20, -9.5, 40, 19, 3); c.clip();
-    for (let i = 0; i < 7; i++){
-      const bx = -18 + wr2()*36, by = -8 + wr2()*16, br = 2.5 + wr2()*4;
-      c.fillStyle = i % 2 ? 'rgba(74,72,48,0.65)' : 'rgba(146,138,100,0.50)';
-      c.beginPath();
-      for (let j = 0; j <= 7; j++){
-        const a = j/7*TAU, rr = br*(0.7 + wr2()*0.6);
-        const px = bx + Math.cos(a)*rr, py = by + Math.sin(a)*rr*0.8;
-        j ? c.lineTo(px, py) : c.moveTo(px, py);
-      }
-      c.closePath(); c.fill();
-    }
-    // dust settled on the rear deck
-    const dg = c.createLinearGradient(-20, 0, 2, 0);
-    dg.addColorStop(0, 'rgba(196,172,124,0.30)'); dg.addColorStop(1, 'rgba(196,172,124,0)');
-    c.fillStyle = dg; c.fillRect(-20, -9.5, 22, 19);
-    // exhaust soot streaks off the grille deck
-    c.fillStyle = 'rgba(30,26,20,0.30)';
-    for (let i = 0; i < 4; i++) c.fillRect(-19 - i*0.8, -6 + i*3, 3 + wr2()*4, 1.1);
-    c.restore();
-    // ambient occlusion where the hull meets the tracks
-    c.fillStyle = 'rgba(16,16,10,0.30)';
-    c.fillRect(-20, 8.2, 40, 1.3); c.fillRect(-20, -9.5, 40, 1.3);
-    // bolt rows along the panel edges
-    c.fillStyle = 'rgba(30,30,20,0.55)';
-    for (let x = -18; x <= 18; x += 4){
-      c.beginPath(); c.arc(x, -8.4, 0.45, 0, TAU); c.arc(x, 8.4, 0.45, 0, TAU); c.fill();
-    }
-    c.strokeStyle = 'rgba(20,20,14,0.55)'; c.lineWidth = 0.7;  // engine grille
-    for (let x = -18; x <= -10; x += 1.8){ c.beginPath(); c.moveTo(x, -6.5); c.lineTo(x, 6.5); c.stroke(); }
-    c.strokeStyle = 'rgba(35,30,20,0.75)'; c.lineWidth = 0.9;  // tow cable along the side
-    c.beginPath(); c.moveTo(-16, 7.6); c.bezierCurveTo(-6, 8.4, 4, 7.2, 12, 8.1); c.stroke();
-    for (let n = 0; n < 5; n++){                               // rust / dust weathering
-      const wx = -18 + wr2()*36, wy = -8 + wr2()*16, wl = 1.5 + wr2()*3.5;
-      c.strokeStyle = wr2() < 0.5 ? 'rgba(96,74,48,0.30)' : 'rgba(58,54,40,0.30)';
-      c.lineWidth = 0.8 + wr2()*0.8;
-      c.beginPath(); c.moveTo(wx, wy); c.lineTo(wx + wl, wy + (wr2()-0.5)*2); c.stroke();
-    }
-    c.fillStyle = tc.body; c.fillRect(-20.6, -9.5, 2.8, 19);   // team stripe (rear deck)
-    c.fillStyle = 'rgba(0,0,0,0.28)'; c.fillRect(-17.9, -9.5, 0.9, 19);
-    c.fillStyle = '#e6dfc2';                                    // headlights
-    c.beginPath(); c.arc(19.2, -7.2, 1.15, 0, TAU); c.arc(19.2, 7.2, 1.15, 0, TAU); c.fill();
-    c.fillStyle = 'rgba(255,255,255,0.5)';
-    c.beginPath(); c.arc(19.5, -7.5, 0.4, 0, TAU); c.arc(19.5, 6.9, 0.4, 0, TAU); c.fill();
-    // turret: field-painted in the team colour over olive
-    const tur = mkCanvas(78*SPR, 54*SPR), t = tur.getContext('2d');
-    t.scale(SPR, SPR); t.translate(39, 27);
-    t.lineJoin = 'round';
-    t.fillStyle = '#43482f'; t.strokeStyle = 'rgba(18,18,12,0.75)'; t.lineWidth = 0.8;
-    roundRect(t, 6, -1.6, 28, 3.2, 1.2); t.fill(); t.stroke();      // barrel
-    t.fillStyle = 'rgba(255,250,225,0.18)'; t.fillRect(7, -1.4, 26, 1.0);
-    t.strokeStyle = 'rgba(18,18,12,0.45)'; t.lineWidth = 0.7;     // thermal sleeve rings
-    for (const rx of [12, 17, 22]){
-      t.beginPath(); t.moveTo(rx, -1.5); t.lineTo(rx, 1.5); t.stroke();
-    }
-    t.fillStyle = '#4a5036';                                       // fume extractor
-    roundRect(t, 18.5, -2.1, 5, 4.2, 1.4); t.fill(); t.stroke();
-    t.fillStyle = '#31362a';
-    roundRect(t, 32.5, -2.4, 4.5, 4.8, 1.2); t.fill(); t.stroke();  // muzzle brake
-    t.fillStyle = '#5d6349';
-    roundRect(t, 4.5, -3.4, 6.5, 6.8, 1.6); t.fill(); t.stroke();   // mantlet
-    const tg = t.createLinearGradient(-9, -9, 9, 9);                // team-painted shell
-    tg.addColorStop(0, shade(tc.body, 1.18)); tg.addColorStop(0.55, tc.body); tg.addColorStop(1, shade(tc.body, 0.62));
-    t.fillStyle = tg;
-    t.beginPath();
-    for (let a = 0; a < 8; a++){
-      const ang = a/8*TAU + Math.PI/8;
-      const px = Math.cos(ang)*10.5, py = Math.sin(ang)*9.5;
-      a ? t.lineTo(px, py) : t.moveTo(px, py);
-    }
-    t.closePath(); t.fill();
-    t.strokeStyle = 'rgba(18,18,12,0.75)'; t.lineWidth = 1; t.stroke();
-    t.strokeStyle = 'rgba(255,255,240,0.25)'; t.lineWidth = 0.7;    // rim light on turret edge
-    t.beginPath(); t.arc(0, 0, 9.6, Math.PI*0.9, Math.PI*1.6); t.stroke();
-    t.fillStyle = 'rgba(0,0,0,0.22)';                                // hatch shadow side
-    t.beginPath(); t.ellipse(4.5, 3.5, 4.6, 3.8, 0.5, 0, TAU); t.fill();
-    t.fillStyle = shade(tc.body, 1.25);                               // loader hatch
-    t.beginPath(); t.arc(4.2, 3.2, 3.1, 0, TAU); t.fill();
-    t.strokeStyle = 'rgba(18,18,12,0.5)'; t.lineWidth = 0.7; t.stroke();
-    t.fillStyle = shade(tc.body, 0.8);                                // cupola
-    t.beginPath(); t.arc(-3.8, -3.6, 3.5, 0, TAU); t.fill(); t.stroke();
-    t.fillStyle = 'rgba(20,22,16,0.85)';                              // cupola vision slits
-    for (let q = 0; q < 3; q++){
-      const sa = q/3*TAU + 0.5;
-      t.beginPath(); t.arc(-3.8 + Math.cos(sa)*2.4, -3.6 + Math.sin(sa)*2.4, 0.55, 0, TAU); t.fill();
-    }
-    t.fillStyle = '#3c4130';                                          // smoke grenade launchers
-    for (const gy of [-1, 1]){
-      roundRect(t, -8.5, gy*5.2 - 1.1, 4.2, 2.2, 1); t.fill();
-      t.strokeStyle = 'rgba(18,18,12,0.6)'; t.lineWidth = 0.6; t.stroke();
-    }
-    drawStar(t, -1.5, 0.5, 4.6, 'rgba(245,242,225,0.92)');            // allied star marking
-    drawStar(t, -1.5, 0.5, 4.6, null);
-    t.strokeStyle = 'rgba(20,20,14,0.55)'; t.lineWidth = 0.7; t.stroke();
-    // sun-bleached dust wash + paint chipped to bare olive
-    t.save();
-    t.beginPath();
-    for (let a = 0; a < 8; a++){
-      const ang = a/8*TAU + Math.PI/8;
-      const px = Math.cos(ang)*10.5, py = Math.sin(ang)*9.5;
-      a ? t.lineTo(px, py) : t.moveTo(px, py);
-    }
-    t.closePath(); t.clip();
-    const tw = t.createLinearGradient(0, -9, 0, 4);
-    tw.addColorStop(0, 'rgba(214,196,150,0.30)'); tw.addColorStop(1, 'rgba(214,196,150,0)');
-    t.fillStyle = tw; t.fillRect(-11, -10, 22, 14);
-    t.fillStyle = 'rgba(190,172,132,0.10)'; t.fillRect(-11, -10, 22, 20);
-    t.fillStyle = 'rgba(67,72,47,0.9)';
-    for (let i = 0; i < 10; i++){
-      const a = wr2()*TAU, d = 8.5 + wr2()*2;
-      t.fillRect(Math.cos(a)*d, Math.sin(a)*d*0.9, 0.8 + wr2(), 0.8 + wr2());
-    }
-    t.restore();
-    const wr = mkCanvas(66*SPR, 46*SPR), w = wr.getContext('2d');
-    w.scale(SPR, SPR); w.translate(33, 23);
-    w.lineJoin = 'round';
-    w.fillStyle = '#2b2622';                                   // charred hull
-    roundRect(w, -21, -15, 42, 30, 5); w.fill();
-    w.strokeStyle = 'rgba(0,0,0,0.8)'; w.lineWidth = 1; w.stroke();
-    w.fillStyle = '#1d1a16';
-    for (const [hx, hy, hr] of [[-6, -4, 5], [8, 5, 4], [2, -8, 3]]){
-      w.beginPath(); w.arc(hx, hy, hr, 0, TAU); w.fill();
-    }
-    w.save(); w.rotate(0.5);                                    // bent barrel
-    w.strokeStyle = '#242019'; w.lineWidth = 3;
-    w.beginPath(); w.moveTo(4, 0); w.lineTo(24, -6); w.stroke();
-    w.restore();
-    w.fillStyle = '#3a342c';                                    // tilted turret
-    w.beginPath(); w.arc(-4, 2, 8, 0, TAU); w.fill();
-    w.strokeStyle = 'rgba(0,0,0,0.7)'; w.stroke();
-    w.fillStyle = '#241f1a';                                    // debris field
-    for (let i = 0; i < 7; i++){
-      const a = i/7*TAU + 0.4;
-      const dx = Math.cos(a)*(24 + (i%3)*4), dy = Math.sin(a)*(16 + (i%2)*5);
-      w.save(); w.translate(dx, dy); w.rotate(a*1.7);
-      w.fillRect(-2.2, -1.1, 4.4, 2.2);
-      w.restore();
-    }
-    w.fillStyle = 'rgba(255,120,40,0.45)';                      // last embers
-    w.beginPath(); w.arc(-5, -3, 1.1, 0, TAU); w.arc(6, 4, 0.8, 0, TAU); w.fill();
-    tankSprites.push({ hull: { cv: hull, ox: 33*SPR, oy: 23*SPR },
-                       turret: { cv: tur, ox: 39*SPR, oy: 27*SPR },
-                       wreck: { cv: wr, ox: 33*SPR, oy: 23*SPR } });
-  }
-}
-
-function computeView(w, h){
-  const margin = 40;
-  const corners = [[0,0],[W,0],[0,H],[W,H]];
-  let minIX=Infinity, maxIX=-Infinity, minIY=Infinity, maxIY=-Infinity;
-  for (const [x,y] of corners){
-    const ix = (x-y)*ISO_COS, iy = (x+y)*ISO_SIN;
-    if (ix < minIX) minIX = ix;
-    if (ix > maxIX) maxIX = ix;
-    if (iy < minIY) minIY = iy;
-    if (iy > maxIY) maxIY = iy;
-  }
-  const spanX = maxIX - minIX, spanY = maxIY - minIY;
-  const scale = Math.min((w-2*margin)/spanX, (h-2*margin)/spanY);
-  const offX = margin + ((w-2*margin) - spanX*scale)/2 - minIX*scale;
-  const offY = margin + ((h-2*margin) - spanY*scale)/2 - minIY*scale;
-  view = { scale, offX, offY };
-}
-
-function project(x, y, z=0){
-  const ix = (x-y)*ISO_COS;
-  const iy = (x+y)*ISO_SIN - z;
-  return { x: ix*view.scale + view.offX, y: iy*view.scale + view.offY };
-}
-
-function unproject(sx, sy){
-  const ix = (sx - view.offX)/view.scale;
-  const iy = (sy - view.offY)/view.scale;
-  const x = (ix/ISO_COS + iy/ISO_SIN)/2;
-  const y = (iy/ISO_SIN - ix/ISO_COS)/2;
-  return { x, y };
-}
-
-function screenAngle(heading){
-  const dx = Math.cos(heading), dy = Math.sin(heading);
-  const sx = (dx-dy)*ISO_COS, sy = (dx+dy)*ISO_SIN;
-  return Math.atan2(sy, sx);
-}
-
-function drawGround(){
-  const rect = canvas.getBoundingClientRect();
-  const w = rect.width, h = rect.height;
-  // desert backdrop: warm gradient + soft dune bands + sun glow
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#94815e');
-  grad.addColorStop(0.55, '#6b5b41');
-  grad.addColorStop(1, '#40362a');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  if (groundSeed !== match.seed){
-    buildGround();
-    buildObstacleSprites();
-  }
-
-  // dirt rim (expanded diamond) + soft drop shadow beneath the diorama
-  const pad = 34;
-  const cT = project(-pad, -pad), cR = project(W+pad, -pad);
-  const cB = project(W+pad, H+pad), cL = project(-pad, H+pad);
-  ctx.save();
-  ctx.shadowColor = 'rgba(8,5,2,0.62)';
-  ctx.shadowBlur = 44*view.scale;
-  ctx.shadowOffsetX = 16*view.scale;
-  ctx.shadowOffsetY = 26*view.scale;
-  ctx.beginPath();
-  ctx.moveTo(cT.x, cT.y); ctx.lineTo(cR.x, cR.y); ctx.lineTo(cB.x, cB.y); ctx.lineTo(cL.x, cL.y);
-  ctx.closePath();
-  ctx.fillStyle = '#6f5b3f';
-  ctx.fill();
-  ctx.restore();
-
-  // extruded soil sides (left face lit, right face shaded)
-  const T = 46*view.scale;
-  const lit = ctx.createLinearGradient(cL.x, cB.y, cB.x, cB.y + T);
-  lit.addColorStop(0, '#9a8260'); lit.addColorStop(1, '#6b5638');
-  ctx.fillStyle = lit;
-  ctx.beginPath();
-  ctx.moveTo(cL.x, cL.y); ctx.lineTo(cB.x, cB.y);
-  ctx.lineTo(cB.x, cB.y + T); ctx.lineTo(cL.x, cL.y + T);
-  ctx.closePath(); ctx.fill();
-  const shd = ctx.createLinearGradient(cR.x, cB.y, cB.x, cB.y + T);
-  shd.addColorStop(0, '#4a3c27'); shd.addColorStop(1, '#2b2315');
-  ctx.fillStyle = shd;
-  ctx.beginPath();
-  ctx.moveTo(cR.x, cR.y); ctx.lineTo(cB.x, cB.y);
-  ctx.lineTo(cB.x, cB.y + T); ctx.lineTo(cR.x, cR.y + T);
-  ctx.closePath(); ctx.fill();
-  // sunlit lip where the sides meet the rim, strata lines, bottom edge
-  ctx.strokeStyle = 'rgba(255,238,196,0.20)'; ctx.lineWidth = 1.6*view.scale;
-  ctx.beginPath(); ctx.moveTo(cL.x, cL.y); ctx.lineTo(cB.x, cB.y); ctx.lineTo(cR.x, cR.y); ctx.stroke();
-  ctx.strokeStyle = 'rgba(18,13,7,0.35)'; ctx.lineWidth = 1.4*view.scale;
-  for (const f of [0.38, 0.72]){
-    ctx.beginPath();
-    ctx.moveTo(cL.x, cL.y + T*f); ctx.lineTo(cB.x, cB.y + T*f); ctx.lineTo(cR.x, cR.y + T*f);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(14,10,5,0.6)'; ctx.lineWidth = 2*view.scale;
-  ctx.beginPath();
-  ctx.moveTo(cL.x, cL.y + T); ctx.lineTo(cB.x, cB.y + T); ctx.lineTo(cR.x, cR.y + T);
-  ctx.stroke();
-
-  // rim top ring
-  ctx.beginPath();
-  ctx.moveTo(cT.x, cT.y); ctx.lineTo(cR.x, cR.y); ctx.lineTo(cB.x, cB.y); ctx.lineTo(cL.x, cL.y);
-  ctx.closePath();
-  ctx.fillStyle = '#6f5b3f';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(28,24,16,0.85)';
-  ctx.lineWidth = 3*view.scale;
-  ctx.stroke();
-
-  // ground texture mapped through the isometric affine
-  ctx.save();
-  ctx.transform(ISO_COS*view.scale, ISO_SIN*view.scale,
-                -ISO_COS*view.scale, ISO_SIN*view.scale,
-                view.offX, view.offY);
-  ctx.drawImage(groundCanvas, 0, 0, W, H);
-  ctx.restore();
-}
-
-function drawObstacle(o){
-  const p = project(o.x, o.y);
-  const k = view.scale / SPR;
-  if (o.bush){                                   // undergrowth at the base
-    ctx.save();
-    ctx.translate(p.x, p.y); ctx.scale(k, k);
-    ctx.drawImage(o.bush.cv, -o.bush.ox, -o.bush.oy);
-    ctx.restore();
-  }
-  const s = o.spr;
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  if (o.type === 'tree')                         // palm sway
-    ctx.rotate(Math.sin(match.time*1.2 + o.sway)*0.035);
-  ctx.scale(k, k);
-  ctx.drawImage(s.cv, -s.ox, -s.oy);
-  ctx.restore();
-}
-
-function drawTank(t){
-  if (!tankSprites.length) buildTankSprites();
-  const p = project(t.x, t.y);
-  const ks = view.scale;
-  const k = ks / SPR * 1.15;   // sprites read a touch larger than the hit radius
-  const spr = tankSprites[t.id];
-
-  if (!t.alive){
-    // charred wreck (scorch decal is baked into the ground)
-    ctx.save();
-    ctx.translate(p.x, p.y - 4*ks);
-    ctx.rotate(screenAngle(t.heading) + 0.15);
-    ctx.scale(k, k);
-    ctx.drawImage(spr.wreck.cv, -spr.wreck.ox, -spr.wreck.oy);
-    ctx.restore();
-    return;
-  }
-
-  // dynamic soft shadow, sun from upper-left
-  ctx.fillStyle = 'rgba(30,24,12,0.26)';
-  ctx.beginPath();
-  ctx.ellipse(p.x + 6*ks, p.y + 4*ks, 30*ks, 17*ks, 0, 0, TAU);
-  ctx.fill();
-
-  // hull
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(screenAngle(t.heading));
-  ctx.scale(k, k);
-  ctx.drawImage(spr.hull.cv, -spr.hull.ox, -spr.hull.oy);
-  ctx.restore();
-
-  // turret (rotates independently, sits slightly above the hull)
-  ctx.save();
-  ctx.translate(p.x, p.y - 4*ks);
-  ctx.rotate(screenAngle(t.turretHeading));
-  ctx.scale(k, k);
-  ctx.drawImage(spr.turret.cv, -spr.turret.ox, -spr.turret.oy);
-  ctx.restore();
-
-  // health bar above tank (when damaged)
-  if (t.health < HP_MAX){
-    const bw = 40*ks, bh = 5*ks;
-    const bx = p.x - bw/2, by = p.y - 34*ks;
-    ctx.fillStyle = 'rgba(24,20,12,0.8)';
-    ctx.fillRect(bx-1, by-1, bw+2, bh+2);
-    ctx.fillStyle = t.health > 50 ? '#7dc464' : (t.health > 25 ? '#e0b23c' : '#d4553f');
-    ctx.fillRect(bx, by, bw*(t.health/HP_MAX), bh);
-  }
-
-  // radar contact line (faint dashed to nearest target)
-  if (t.alive && match.tanks.some(other => other.id !== t.id && other.alive)){
-    const contacts = scanRadar(t);
-    if (contacts.length > 0){
-      const c = contacts[0];
-      const p2 = project(c.x, c.y);
-      ctx.strokeStyle = 'rgba(255,236,150,0.28)';
-      ctx.lineWidth = 1.5*ks;
-      ctx.setLineDash([4*ks, 4*ks]);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - 12*ks);
-      ctx.lineTo(p2.x, p2.y - 12*ks);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-  }
-}
-
-function drawShell(s){
-  const ks = view.scale;
-  // tracer trail
-  if (s.trail.length > 1){
-    ctx.strokeStyle = 'rgba(255,214,110,0.45)';
-    ctx.lineWidth = 2.4*ks;
-    ctx.beginPath();
-    for (let i = 0; i < s.trail.length; i++){
-      const p = project(s.trail[i].x, s.trail[i].y);
-      if (i === 0) ctx.moveTo(p.x, p.y - 8*ks); else ctx.lineTo(p.x, p.y - 8*ks);
-    }
-    ctx.stroke();
-  }
-  // glowing tracer head
-  const p = project(s.x, s.y);
-  const grad = ctx.createRadialGradient(p.x, p.y-8*ks, 0, p.x, p.y-8*ks, 10*ks);
-  grad.addColorStop(0, 'rgba(255,240,170,0.8)');
-  grad.addColorStop(1, 'rgba(255,240,170,0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.arc(p.x, p.y-8*ks, 10*ks, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#ffe98a';
-  ctx.beginPath(); ctx.arc(p.x, p.y-8*ks, 3.2*ks, 0, TAU); ctx.fill();
-}
-
-function drawParticle(pt){
-  const k = view.scale;
-  const p = project(pt.x, pt.y, pt.z);
-  const yy = p.y - pt.z*k*0.5;
-  const alpha = pt.ttl / pt.maxTtl;
-  if (pt.type === 'ring'){
-    ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
-    ctx.lineWidth = 3*k;
-    ctx.beginPath(); ctx.arc(p.x, p.y - pt.z*k*0.5, pt.r*k, 0, TAU); ctx.stroke();
-  } else if (pt.type === 'smoke' || pt.type === 'vapor' || pt.type === 'plume'){
-    const r = Math.max(1, pt.r*k);
-    const g2 = ctx.createRadialGradient(p.x, yy, r*0.15, p.x, yy, r);
-    ctx.save();
-    ctx.globalAlpha = alpha*(pt.type === 'smoke' ? 0.55 : 0.42);
-    g2.addColorStop(0, pt.color);
-    g2.addColorStop(1, 'rgba(77,71,61,0)');
-    ctx.fillStyle = g2;
-    ctx.beginPath(); ctx.arc(p.x, yy, r, 0, TAU); ctx.fill();
-    ctx.restore();
-  } else if (pt.type === 'mflash' || pt.type === 'spark'){
-    const r = Math.max(1, pt.r*k);
-    const g3 = ctx.createRadialGradient(p.x, yy, 0, p.x, yy, r);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha;
-    g3.addColorStop(0, pt.color);
-    g3.addColorStop(1, 'rgba(255,140,40,0)');
-    ctx.fillStyle = g3;
-    ctx.beginPath(); ctx.arc(p.x, yy, r, 0, TAU); ctx.fill();
-    ctx.restore();
-  } else if (pt.type === 'wind'){
-    const env = Math.min(1, (pt.maxTtl - pt.ttl)/0.8, pt.ttl/0.8);
-    ctx.save();
-    ctx.globalAlpha = env*0.18;
-    ctx.translate(p.x, yy);
-    ctx.rotate(screenAngle(Math.atan2(pt.vy, pt.vx)));
-    ctx.scale(3.2, 0.55);
-    const g4 = ctx.createRadialGradient(0, 0, 0, 0, 0, pt.r*k*4);
-    g4.addColorStop(0, '#e6d6ac');
-    g4.addColorStop(1, 'rgba(230,214,172,0)');
-    ctx.fillStyle = g4;
-    ctx.beginPath(); ctx.arc(0, 0, pt.r*k*4, 0, TAU); ctx.fill();
-    ctx.restore();
-  } else {
-    ctx.fillStyle = pt.color;
-    ctx.globalAlpha = alpha;
-    ctx.beginPath(); ctx.arc(p.x, p.y - pt.z*k*0.5, pt.r*k, 0, TAU); ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-}
-
-function roundRect(ctx, x, y, w, h, r){
-  if (ctx.roundRect){
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-  } else {
-    // fallback for older browsers
-    ctx.beginPath();
-    ctx.moveTo(x+r, y);
-    ctx.lineTo(x+w-r, y);
-    ctx.quadraticCurveTo(x+w, y, x+w, y+r);
-    ctx.lineTo(x+w, y+h-r);
-    ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
-    ctx.lineTo(x+r, y+h);
-    ctx.quadraticCurveTo(x, y+h, x, y+h-r);
-    ctx.lineTo(x, y+r);
-    ctx.quadraticCurveTo(x, y, x+r, y);
-    ctx.closePath();
-  }
-}
-
-function render(){
-  const rect = canvas.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  if (canvas.width !== rect.width*dpr || canvas.height !== rect.height*dpr){
-    canvas.width = rect.width*dpr;
-    canvas.height = rect.height*dpr;
-  }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const w = rect.width, h = rect.height;
-
-  computeView(w, h);
-  // impact shake: brief jitter of the whole camera, decays every frame
-  if (match.shake > 0){
-    match.shake = Math.max(0, match.shake - 0.05);
-    view.offX += (Math.random()-0.5)*match.shake*7;
-    view.offY += (Math.random()-0.5)*match.shake*5;
-  }
-  drawGround();
-
-  // bake a scorch decal into the ground the moment a tank dies
-  for (const t of match.tanks){
-    if (!t.alive && !t._scorched){ t._scorched = true; bakeScorch(t.x, t.y); }
-  }
-  bakeTreads();
-  // burning wrecks keep giving off smoke
-  for (const t of match.tanks){
-    if (!t.alive && match.particles.length < 350 && Math.random() < 0.08){
-      match.particles.push({ x:t.x+(Math.random()-0.5)*10, y:t.y+(Math.random()-0.5)*10, z:8,
-        vx:(Math.random()-0.5)*12, vy:(Math.random()-0.5)*12, vz:26+Math.random()*22,
-        r:5+Math.random()*5, color:'#4d473d', ttl:1.4+Math.random()*1.0, maxTtl:2.4, type:'smoke' });
-    }
-  }
-  // ambient wind-blown dust drifting across the arena
-  let windCount = 0;
-  for (const pt of match.particles) if (pt.type === 'wind') windCount++;
-  while (windCount < 22){
-    windCount++;
-    const fromWest = Math.random() < 0.6;
-    const L = 8 + Math.random()*4;
-    match.particles.push({
-      x: fromWest ? -30 : Math.random()*W*0.5, y: fromWest ? Math.random()*H : H + 20,
-      z: 6 + Math.random()*10, vx: 80 + Math.random()*70, vy: -20 - Math.random()*25,
-      r: 5 + Math.random()*7, ph: Math.random()*TAU,
-      ttl: L, maxTtl: L, type: 'wind' });
-  }
-
-  // collect all drawable entities and sort by depth (x+y)
-  const drawables = [];
-  for (const o of match.obstacles){
-    drawables.push({ depth: o.x + o.y, fn: () => drawObstacle(o) });
-  }
-  for (const t of match.tanks){
-    drawables.push({ depth: t.x + t.y, fn: () => drawTank(t) });
-  }
-  for (const s of match.shells){
-    drawables.push({ depth: s.x + s.y, fn: () => drawShell(s) });
-  }
-  drawables.sort((a,b) => a.depth - b.depth);
-  for (const d of drawables) d.fn();
-
-  // particles on top (screen-space effects)
-  for (const pt of match.particles){
-    drawParticle(pt);
-  }
-
-  // final colour grade: vignette + warm sun glow from the upper left
-  const vg = ctx.createRadialGradient(w*0.5, h*0.42, Math.min(w,h)*0.35, w*0.5, h*0.5, Math.max(w,h)*0.78);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(28,18,6,0.32)');
-  ctx.fillStyle = vg;
-  ctx.fillRect(0, 0, w, h);
-  const sg = ctx.createRadialGradient(w*0.16, h*0.10, 0, w*0.16, h*0.10, Math.max(w,h)*0.72);
-  sg.addColorStop(0, 'rgba(255,214,140,0.16)');
-  sg.addColorStop(1, 'rgba(255,214,140,0)');
-  ctx.fillStyle = sg;
-  ctx.fillRect(0, 0, w, h);
-  // subtle desaturation: hard desert light washes colour out
-  ctx.save();
-  ctx.globalCompositeOperation = 'saturation';
-  ctx.fillStyle = 'rgba(128,128,128,0.08)';
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
-}
-// ---------- minimap (top-down view) ----------
-const miniCanvas = document.getElementById('minimap');
-const miniCtx = miniCanvas.getContext('2d');
-
-function drawMinimap(){
-  const w = miniCanvas.width, h = miniCanvas.height;
-  miniCtx.clearRect(0, 0, w, h);
-  // background
-  miniCtx.fillStyle = '#262013';
-  miniCtx.fillRect(0, 0, w, h);
-  const scale = Math.min(w/W, h/H) * 0.9;
-  const offX = (w - W*scale)/2, offY = (h - H*scale)/2;
-
-  // obstacles
-  for (const o of match.obstacles){
-    miniCtx.fillStyle = o.type === 'tree' ? '#44562e' : (o.type === 'rock' ? '#6e675c' : '#8f744f');
-    miniCtx.beginPath();
-    miniCtx.arc(offX + o.x*scale, offY + o.y*scale, o.r*scale*0.8, 0, TAU);
-    miniCtx.fill();
-  }
-
-  // radar cones (translucent wedges)
-  for (const t of match.tanks){
-    if (!t.alive) continue;
-    miniCtx.fillStyle = t.color.body + '25'; // hex with alpha
-    miniCtx.beginPath();
-    miniCtx.moveTo(offX + t.x*scale, offY + t.y*scale);
-    const a1 = t.radarHeading - FOV/2, a2 = t.radarHeading + FOV/2;
-    miniCtx.arc(offX + t.x*scale, offY + t.y*scale, RADAR_RANGE*scale, a1, a2);
-    miniCtx.closePath();
-    miniCtx.fill();
-  }
-
-  // shells
-  for (const s of match.shells){
-    miniCtx.fillStyle = '#ffd76a';
-    miniCtx.beginPath();
-    miniCtx.arc(offX + s.x*scale, offY + s.y*scale, 3, 0, TAU);
-    miniCtx.fill();
-  }
-
-  // tanks (triangles pointing in heading direction)
-  for (const t of match.tanks){
-    if (!t.alive) continue;
-    const px = offX + t.x*scale, py = offY + t.y*scale;
-    const a = t.heading;
-    const size = 8;
-    miniCtx.fillStyle = t.color.body;
-    miniCtx.strokeStyle = INK;
-    miniCtx.lineWidth = 2;
-    miniCtx.beginPath();
-    miniCtx.moveTo(px + Math.cos(a)*size, py + Math.sin(a)*size);
-    miniCtx.lineTo(px + Math.cos(a+2.5)*size*0.6, py + Math.sin(a+2.5)*size*0.6);
-    miniCtx.lineTo(px + Math.cos(a-2.5)*size*0.6, py + Math.sin(a-2.5)*size*0.6);
-    miniCtx.closePath();
-    miniCtx.fill();
-    miniCtx.stroke();
-  }
-
-  // border
-  miniCtx.strokeStyle = INK;
-  miniCtx.lineWidth = 3;
-  miniCtx.strokeRect(offX, offY, W*scale, H*scale);
-}
-
-// ---------- HUD cards ----------
+// ---- cards ----
 const cardsEl = document.getElementById('cards');
-
 function buildCards(){
   cardsEl.innerHTML = '';
-  for (const t of match.tanks){
-    const card = document.createElement('div');
-    card.className = 'card';
-    card.id = 'card-' + t.id;
-    card.innerHTML = `
-      <div class="card-head">
-        <span class="dot" style="background:${t.color.body}"></span>
-        <b>${t.name}</b>
-        <span class="brain-label">${t.brain.name || 'Unknown'}</span>
-        <span class="badge" id="badge-${t.id}">AI</span>
-      </div>
-      <div class="bar hp"><i id="hp-${t.id}"></i></div>
-      <div class="bar en"><i id="en-${t.id}"></i></div>
-      <div class="card-stats">
-        <span>❤ ${Math.round(t.health)}</span>
-        <span>⚡ ${Math.round(t.energy)}</span>
-        <span>🎯 ${t.kills}</span>
-      </div>
-      <div class="intent" id="intent-${t.id}">${t.lastIntent || '—'}</div>
-    `;
-    cardsEl.appendChild(card);
-  }
+  match.tanks.forEach((t, i) => {
+    const d = document.createElement('div');
+    d.className = 'card';
+    d.style.cursor = 'pointer';
+    d.title = 'Click to chase this tank';
+    d.onclick = () => setChase(i);
+    d.innerHTML = `<div class="nm"><span class="dot" style="background:${t.css}"></span>${t.name}` +
+      `<span class="badge" data-b></span></div><div class="br" data-br></div>` +
+      `<div class="bar2 hp"><i data-hp></i></div><div class="bar2 en"><i data-en></i></div>` +
+      `<div class="st" data-st></div>`;
+    cardsEl.appendChild(d);
+    t.card = d;
+  });
 }
-
 function updateCards(){
   for (const t of match.tanks){
-    const card = document.getElementById('card-' + t.id);
-    if (!card) continue;
-    card.classList.toggle('dead', !t.alive);
-    const hpBar = document.getElementById('hp-' + t.id);
-    const enBar = document.getElementById('en-' + t.id);
-    const badge = document.getElementById('badge-' + t.id);
-    const intentEl = document.getElementById('intent-' + t.id);
-    if (hpBar) hpBar.style.width = (t.health/HP_MAX*100) + '%';
-    if (enBar) enBar.style.width = (t.energy/ENERGY_MAX*100) + '%';
-    if (badge){
-      badge.textContent = t.human ? 'YOU' : (t.brainErrors > 3 ? 'ERR' : 'AI');
-      badge.className = 'badge' + (t.human ? ' human' : '') + (t.brainErrors > 3 ? ' err' : '');
-    }
-    if (intentEl) intentEl.textContent = t.alive ? (t.lastIntent || '—') : 'destroyed';
-    // update stats line
-    const statsLine = card.querySelector('.card-stats');
-    if (statsLine){
-      statsLine.innerHTML = `
-        <span>❤ ${Math.round(t.health)}</span>
-        <span>⚡ ${Math.round(t.energy)}</span>
-        <span>🎯 ${t.kills}</span>
-      `;
-    }
+    const d = t.card; if (!d) continue;
+    d.className = 'card' + (t.alive ? '' : ' dead');
+    d.querySelector('[data-br]').textContent = t.brain ? t.brain.name : '—';
+    const b = d.querySelector('[data-b]');
+    b.textContent = 'AI';
+    b.className = 'badge';
+    d.querySelector('[data-hp]').style.width = Math.max(0, t.health) + '%';
+    d.querySelector('[data-en]').style.width = t.energy + '%';
+    d.querySelector('[data-st]').textContent = t.alive
+      ? `❤ ${Math.ceil(t.health)}  ⚡ ${Math.ceil(t.energy)}  🎯 ${t.kills}`
+      : '💀 destroyed';
   }
 }
 
-// ---------- banner & controls ----------
-const bannerEl = document.getElementById('banner');
-const bannerText = document.getElementById('bannerText');
-const seedChip = document.getElementById('seedChip');
+// ---- minimap ----
+const mm = document.getElementById('mm').getContext('2d');
+function drawMinimap(){
+  mm.clearRect(0,0,200,200);
+  mm.fillStyle = '#181812'; mm.beginPath(); mm.arc(100,100,100,0,7); mm.fill();
+  const S = 200/1400, ox = x => 100 + x*S, oz = z => 100 + z*S;
+  mm.strokeStyle = '#8a8172'; mm.lineWidth = 3;                    // solid boulder ring
+  mm.beginPath(); mm.arc(100,100,RING_R*S,0,7); mm.stroke();
+  for (const o of match.obstacles){
+    mm.fillStyle = o.type === 'tree' ? '#44562e' : '#6e675c';
+    mm.beginPath(); mm.arc(ox(o.x), oz(o.z), Math.max(2, o.r*S), 0, 7); mm.fill();
+  }
+  for (const sh of match.shells){
+    mm.fillStyle = '#ffd27a';
+    mm.beginPath(); mm.arc(ox(sh.x), oz(sh.z), 2, 0, 7); mm.fill();
+  }
+  for (const t of match.tanks){
+    if (!t.alive) continue;
+    mm.save();
+    mm.translate(ox(t.x), oz(t.z));
+    mm.rotate(Math.atan2(Math.cos(t.heading), Math.sin(t.heading)));
+    mm.fillStyle = t.css;
+    mm.beginPath(); mm.moveTo(0,-6); mm.lineTo(4,5); mm.lineTo(-4,5); mm.closePath(); mm.fill();
+    mm.restore();
+  }
+}
 
-function showBanner(){
-  if (match.winner){
-    bannerText.textContent = `🏆 ${match.winner.name} wins!`;
+// ---- input ----
+addEventListener('keydown', e => {
+  if (phase !== 'battle') return;
+  if (e.code === 'KeyP') togglePause();
+  if (e.code === 'Escape') setChase(-1);
+  if (/^Digit[1-5]$/.test(e.code)){
+    const i = +e.code.slice(5) - 1;
+    if (match && i < match.tanks.length) setChase(i);
+  }
+});
+const mouse = new THREE.Vector2();
+const ray = new THREE.Raycaster();
+renderer.domElement.addEventListener('click', e => {
+  mouse.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const meshes = match.tanks.filter(t => t.alive).map(t => t.mesh);
+  const hit = ray.intersectObjects(meshes, true)[0];
+  if (hit){
+    let o = hit.object;
+    while (o.parent && !meshes.includes(o)) o = o.parent;
+    const i = meshes.indexOf(o);
+    if (i >= 0) setChase(i);
+  } else setChase(-1);
+});
+
+function togglePause(){ paused = !paused; document.getElementById('btnPause').textContent = paused ? 'Play' : 'Pause'; }
+function setChase(i){
+  chaseIdx = i;
+  document.getElementById('btnCam').textContent = i >= 0 ? `Chasing ${match.tanks[i].name} (Esc)` : 'Overview (Esc)';
+}
+document.getElementById('btnPause').onclick = togglePause;
+document.getElementById('btnCam').onclick = () => setChase(-1);
+document.getElementById('btnRestart').onclick = () => rebuild();
+document.getElementById('btnNew').onclick = () => { seed = Math.floor(Math.random()*1e9); backToSetup(); };
+document.getElementById('btnNew2').onclick = () => { seed = Math.floor(Math.random()*1e9); backToSetup(); };
+document.getElementById('btnAgain').onclick = () => rebuild();
+document.getElementById('btnSetup2').onclick = backToSetup;
+document.getElementById('selSpeed').onchange = e => { speedMult = [1,2,4][e.target.selectedIndex]; };
+
+// ---- garage + loop ----
+initGarage({
+  onBattle: startBattle,
+  onPreview: () => { if (phase === 'setup') rebuild(); },
+  onSeed: s => { seed = s; if (phase === 'setup') rebuild(); },
+  getSeed: () => seed,
+});
+garageShow(true);
+rebuild();                                  // preview tanks parked in the scene
+const clock = new THREE.Clock();
+const chip = document.getElementById('chip');
+let cardT = 0;
+function loop(){
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (phase === 'battle' && !paused && !match.over){
+    acc += dt*speedMult;
+    let n = 0;
+    while (acc >= DT && n < 8){
+      step(match);
+      acc -= DT; n++;
+    }
+    if (n >= 8) acc = 0;
+  }
+  if (phase === 'battle' && match.over && document.getElementById('banner').style.display !== 'grid'){
+    document.getElementById('bnTxt').textContent = match.winner ? `🏆 ${match.winner.name} wins!` : '💥 Draw!';
+    document.getElementById('banner').style.display = 'grid';
+  }
+  // sync meshes
+  for (const t of match.tanks){
+    if (!t.mesh) continue;
+    t.mesh.position.set(t.x, heightY(t.x, t.z), t.z);
+    t.mesh.rotation.y = headingToRotY(t.heading);
+    t.turret.rotation.y = headingToRotY(t.turretHeading) - headingToRotY(t.heading);
+    if (!t.alive){
+      if (t.spot) t.spot.visible = false;               // no light from a wreck
+      if (t.halo) t.halo.visible = false;
+      if (!t.wrecked){
+        t.wrecked = true;
+        t.mesh.rotation.z = 0.28 * (Math.random() < 0.5 ? -1 : 1);
+      }
+      t.mesh.position.y -= 4;
+    }
+  }
+  fx.update(dt, match);
+  for (const c of env.clouds){ c.position.x += dt*7; if (c.position.x > 3200) c.position.x = -3200; }
+  env.uTime.value += dt;                          // aurora drifts in the sky shader
+  // camera: chase when locked, otherwise glide back to the overview framing
+  const k = 1 - Math.exp(-5*dt);
+  if (chaseIdx >= 0 && match.tanks[chaseIdx].alive){
+    const t = match.tanks[chaseIdx];
+    const fx2 = Math.cos(t.heading), fz2 = Math.sin(t.heading);
+    const desired = new THREE.Vector3(t.x - fx2*95, heightY(t.x, t.z) + 62, t.z - fz2*95);
+    camera.position.lerp(desired, k);
+    camTgt.lerp(new THREE.Vector3(t.x + fx2*35, heightY(t.x, t.z) + 16, t.z + fz2*35), k);
   } else {
-    bannerText.textContent = '💥 Draw!';
+    if (chaseIdx >= 0) setChase(-1);
+    camera.position.lerp(OV_POS, k);
+    camTgt.lerp(OV_TGT, k);
   }
-  bannerEl.classList.add('show');
-}
-
-function hideBanner(){
-  bannerEl.classList.remove('show');
-}
-
-function updateSeedChip(){
-  seedChip.textContent = `seed ${match.seed} · t ${Math.floor(match.time)}s`;
-}
-
-document.getElementById('btnAgain').addEventListener('click', () => {
-  newMatch(match.seed);
-});
-
-document.getElementById('btnRestart').addEventListener('click', () => {
-  newMatch(match.seed);
-});
-
-document.getElementById('btnArena').addEventListener('click', () => {
-  const seed = Math.floor(Math.random()*1e9);
-  newMatch(seed);
-});
-
-const btnPlay = document.getElementById('btnPlay');
-function togglePause(){
-  match.running = !match.running;
-  btnPlay.textContent = match.running ? '⏸ Pause' : '▶ Play';
-}
-btnPlay.addEventListener('click', togglePause);
-
-document.getElementById('selSpeed').addEventListener('change', e => {
-  match.speedMult = parseFloat(e.target.value);
-});
-
-const btnHuman = document.getElementById('btnHuman');
-function toggleHuman(){
-  const t1 = match.tanks[0];
-  if (!t1) return;
-  t1.human = !t1.human;
-  btnHuman.classList.toggle('on', t1.human);
-  btnHuman.textContent = t1.human ? '🤖 Auto Tank 1' : '🎮 Drive Tank 1';
-}
-btnHuman.addEventListener('click', toggleHuman);
-
-// ---------- brain editor ----------
-const editorEl = document.getElementById('editor');
-const brainCodeEl = document.getElementById('brainCode');
-const editorErrEl = document.getElementById('editorErr');
-let customBrain = null;
-
-function loadCustomBrain(){
-  try{
-    const saved = localStorage.getItem('tankbattle.customBrain');
-    if (saved){
-      brainCodeEl.value = saved;
-      customBrain = saved;
-    } else {
-      brainCodeEl.value = CUSTOM_TEMPLATE;
-    }
-  } catch(e){
-    brainCodeEl.value = CUSTOM_TEMPLATE;
+  camera.lookAt(camTgt);
+  if (phase === 'battle'){
+    drawMinimap();
+    cardT -= dt;
+    if (cardT <= 0){ cardT = 0.15; updateCards(); }
+    chip.textContent = `seed ${match.seed} · t ${Math.floor(match.time)}s / ${TIME_LIMIT}s`;
   }
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
 }
+loop();
 
-function makeCustomBrain(){
-  try{
-    const fn = new Function(brainCodeEl.value + '\nreturn typeof brain!=="undefined" ? brain : null;');
-    const b = fn();
-    if (!b || typeof b.tick !== 'function') throw new Error('Code must define a `brain` object with a tick(sensors, command, utils) method.');
-    return b;
-  } catch(e){
-    editorErrEl.textContent = 'Error: ' + e.message;
-    return null;
-  }
-}
-
-document.getElementById('btnEdit').addEventListener('click', () => {
-  editorEl.classList.toggle('show');
+addEventListener('resize', () => {
+  fitOverview();
+  renderer.setSize(innerWidth, innerHeight);
 });
-
-document.getElementById('btnCloseEditor').addEventListener('click', () => {
-  editorEl.classList.remove('show');
-});
-
-document.getElementById('btnApplyBrain').addEventListener('click', () => {
-  try{
-    localStorage.setItem('tankbattle.customBrain', brainCodeEl.value);
-    customBrain = brainCodeEl.value;
-    editorErrEl.textContent = '';
-    newMatch(match.seed);
-    editorEl.classList.remove('show');
-  } catch(e){
-    editorErrEl.textContent = 'Error: ' + e.message;
-  }
-});
-
-document.getElementById('btnResetBrain').addEventListener('click', () => {
-  brainCodeEl.value = CUSTOM_TEMPLATE;
-  editorErrEl.textContent = '';
-  try{ localStorage.removeItem('tankbattle.customBrain'); } catch(e){}
-  customBrain = null;
-});
-
-// ---------- main loop ----------
-let lastTime = performance.now();
-let accumulator = 0;
-
-function gameLoop(now){
-  const delta = (now - lastTime)/1000;
-  lastTime = now;
-  accumulator += delta * match.speedMult;
-
-  // fixed timestep simulation
-  let steps = 0;
-  while (accumulator >= DT && steps < 8){
-    stepSim();
-    accumulator -= DT;
-    steps++;
-  }
-  if (steps === 8) accumulator = 0; // avoid spiral of death
-
-  render();
-  drawMinimap();
-  updateCards();
-  updateSeedChip();
-
-  requestAnimationFrame(gameLoop);
-}
-
-// ---------- boot ----------
-loadCustomBrain();
-newMatch(12345);
-requestAnimationFrame(gameLoop);
-
-// expose for debugging / automated testing
-window.__game = { match, stepSim, newMatch };
 </script>
-</body>
-</html>
+</body></html>

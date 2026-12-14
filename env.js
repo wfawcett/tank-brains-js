@@ -21,8 +21,8 @@ export function height(x, z){
 function sandTexture(){
   const cv = document.createElement('canvas'); cv.width = cv.height = 1024;
   const g = cv.getContext('2d');
-  g.fillStyle = '#c8ae76'; g.fillRect(0,0,1024,1024);
-  const cols = ['#b6975c','#d8c48e','#a68e58','#93996b','#7f8a5e','#e0d0a0','#8a7a4e','#6f7d52'];
+  g.fillStyle = '#b3ad80'; g.fillRect(0,0,1024,1024);
+  const cols = ['#a89a62','#cfc494','#9c9460','#93996b','#7f8a5e','#d8d0a2','#82805a','#6f7d52'];
   for (let i=0;i<680;i++){
     g.fillStyle = cols[i%8]; g.globalAlpha = 0.1 + Math.random()*0.12;
     const bx = Math.random()*1024, by = Math.random()*1024;
@@ -33,7 +33,7 @@ function sandTexture(){
   }
   g.globalAlpha = 0.1;
   for (let i=0;i<8000;i++){
-    g.fillStyle = Math.random()<0.5 ? '#8a7448' : '#e8dcae';
+    g.fillStyle = Math.random()<0.5 ? '#7e7a52' : '#e2dcc0';
     g.fillRect(Math.random()*1024, Math.random()*1024, 1.4, 1.4);
   }
   const t = new THREE.CanvasTexture(cv);
@@ -118,22 +118,73 @@ function mountainGeo(r, h, seed){
 }
 export function buildEnv(scene, camera){
   camera.updateMatrixWorld();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 12), new THREE.ShaderMaterial({
+  const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, fog: false, depthWrite: false,
-    uniforms: { top: { value: new THREE.Color(0x2f66b8) }, bot: { value: new THREE.Color(0xdccfae) } },
+    uniforms: {
+      top: { value: new THREE.Color(0x141a3d) }, bot: { value: new THREE.Color(0xd5763c) },
+      uTime: { value: 0 },
+    },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: 'varying vec3 vP; uniform vec3 top; uniform vec3 bot; void main(){ float h = normalize(vP).y; float t = smoothstep(-0.02, 0.13, h); vec3 c = mix(bot, top, pow(t, 0.5)); gl_FragColor = vec4(c,1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
-  }));
+    fragmentShader: `
+      varying vec3 vP;
+      uniform vec3 top; uniform vec3 bot; uniform float uTime;
+      float h1(float n){ return fract(sin(n)*43758.5453123); }
+      float nse(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f*f*(3.0-2.0*f);
+        float a = h1(dot(i, vec2(127.1, 311.7)));
+        float b = h1(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)));
+        float c = h1(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)));
+        float d = h1(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7)));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+      float fbm(vec2 p){
+        float v = 0.0, amp = 0.55;
+        for (int k = 0; k < 3; k++){ v += amp*nse(p); p = p*2.13 + 17.0; amp *= 0.5; }
+        return v;
+      }
+      void main(){
+        vec3 dir = normalize(vP);
+        float el = dir.y;
+        // dusk is a thin band hugging the horizon (~10% of the sky);
+        // everything above it is night, which the aurora owns. The band
+        // dips below the mountain silhouettes so it glows between peaks.
+        float dusk = 1.0 - smoothstep(-0.06, 0.0, el);
+        vec3 c = mix(top, bot, dusk * dusk);
+        // aurora borealis: shimmering curtains hanging in the night sky,
+        // reaching down toward the dusk band
+        float band = smoothstep(-0.06, 0.03, el) * (1.0 - smoothstep(0.26, 0.38, el));
+        if (band > 0.003){
+          float tt = uTime * 0.06;
+          float az = atan(dir.z, dir.x);
+          vec2 cir = vec2(cos(az), sin(az)) * 2.6;    // circle coords: seamless all the way around
+          float curtain = fbm(cir + vec2(tt, el*2.2 - tt*0.7));
+          curtain = pow(max(curtain, 0.0), 2.4);
+          float rays = nse(cir*3.4 + vec2(tt*2.2 + curtain*2.5, el*3.0));
+          rays = pow(rays, 3.0);
+          float a = band * (curtain*0.8 + rays*1.1);
+          vec3 lo = vec3(0.18, 0.95, 0.50);           // green base
+          vec3 hi = vec3(0.50, 0.28, 0.90);           // violet tops
+          c += mix(lo, hi, smoothstep(0.08, 0.30, el)) * a * 0.55;
+        }
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 12), skyMat);
   scene.add(sky);
+  // low sun already set — just a bruised afterglow on the horizon
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: softTex('rgba(255,244,214,0.95)', 'rgba(255,220,150,0)'),
+    map: softTex('rgba(255,178,106,0.9)', 'rgba(255,128,58,0)'),
     fog: false, blending: THREE.AdditiveBlending, depthWrite: false }));
-  glow.position.set(-2000, 850, -2800); glow.scale.setScalar(320);
+  glow.position.set(-2730, 130, -1670); glow.scale.setScalar(380);
   scene.add(glow);
   const clouds = [];
   const ctex = puffTex();
   for (let i=0;i<7;i++){
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctex, fog: false, depthWrite: false, opacity: 0.5+Math.random()*0.35 }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctex, fog: false, depthWrite: false,
+      color: 0x574f6e, opacity: 0.3 + Math.random()*0.22 }));
     // unproject into the visible sky band so clouds always frame the shot
     const v = new THREE.Vector3((Math.random()-0.5)*1.7, 0.72+Math.random()*0.26, 0.5).unproject(camera);
     v.sub(camera.position).normalize();
@@ -150,7 +201,8 @@ export function buildEnv(scene, camera){
   terrain.receiveShadow = true;
   scene.add(terrain);
   const cliffBase = loadTex('rock_face_diff.jpg', 6, 3, true);
-  const mMatBase = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false });
+  // unlit silhouettes, tinted toward the dusk sky so they read as distance haze
+  const mMatBase = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x59537a, fog: false, toneMapped: false });
   const NC = 22;
   for (let i=0;i<NC;i++){
     const a = i/NC*Math.PI*2 + (Math.random()-0.5)*0.22;
@@ -177,5 +229,5 @@ export function buildEnv(scene, camera){
       scene.add(km);
     }
   }
-  return { clouds };
+  return { clouds, uTime: skyMat.uniforms.uTime };
 }
