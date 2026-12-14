@@ -250,8 +250,7 @@ export function brainAmbusher(){
 }
 
 // Shared avoidance: steer around the nearest obstacle ahead, slow when close,
-// and back straight off when pinned head-on. Applied to AI tanks only
-// (human driver keeps full control).
+// and back straight off when pinned head-on.
 // Committed-escape memory: once a tank starts backing off, it keeps reversing
 // for a moment even if its brain wants to charge again — otherwise charge/pin
 // oscillates and the tank grinds against the rock forever. Keyed by tank id;

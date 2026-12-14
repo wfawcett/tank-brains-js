@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { height } from './env.js';
 
 export const ARENA = 1400, HALF = 700;
+// The decorative boulder ring (props.js) starts at r≈660; treat it as a solid
+// circular wall for tank centers at RING_R so tanks can't drive through it.
+export const RING_R = 640;
 
 export function mulberry32(a){
   return function(){
@@ -38,6 +41,7 @@ export function genObstacles(seed, spawns){
     const r = type === 'tree' ? 26 + rnd()*14 : 30 + rnd()*26;
     const x = 90 + rnd()*(ARENA - 180) - HALF;
     const z = 90 + rnd()*(ARENA - 180) - HALF;
+    if (Math.hypot(x, z) > 555) continue;          // keep obstacles inside the boulder ring
     if (sp.some(p => Math.hypot(x - p.x, z - p.z) < 200)) continue;
     if (obs.some(o => Math.hypot(x - o.x, z - o.z) < o.r + r + 75)) continue;
     obs.push({ type, r, x, z });

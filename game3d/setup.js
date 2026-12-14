@@ -1,5 +1,5 @@
 // Setup garage: pick 2–5 tanks, give each a brain (built-in / AI-generated /
-// recently used / your own), designate a driver, then hit BATTLE!
+// recently used / your own), then hit BATTLE!
 import { TEAMS } from './sim.js';
 import { BRAIN_LIB, loadCustoms, saveCustoms, loadRecent, compileCustom, BRAIN_TEMPLATE } from './brains.js';
 
@@ -7,15 +7,14 @@ const MAX_TANKS = 5, MIN_TANKS = 2;
 const DEF_BRAINS = ['b:seek', 'b:camper', 'b:dodger', 'b:rusher'];
 
 let roster = [
-  { name: 'Red',  team: 0, brainKey: 'b:seek',   driver: false },
-  { name: 'Blue', team: 1, brainKey: 'b:camper', driver: false },
+  { name: 'Red',  team: 0, brainKey: 'b:seek'   },
+  { name: 'Blue', team: 1, brainKey: 'b:camper' },
 ];
 let seed = 12345;
 let hooks = {};                       // { onBattle, onPreview, onSeed, getSeed }
 let overlayEl, rosterEl, addBtn, battleBtn, seedIn;
 
 export function getRoster(){ return roster; }
-export function getDriverIdx(){ return roster.findIndex(r => r.driver); }
 
 const CSS = `
 #setup{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:#0007}
@@ -112,7 +111,6 @@ function addTank(){
   roster.push({
     name: TEAMS[team].name, team,
     brainKey: DEF_BRAINS[roster.length % DEF_BRAINS.length],
-    driver: false,
   });
   renderRoster();
   hooks.onPreview && hooks.onPreview();
@@ -133,16 +131,6 @@ function renderRoster(){
     sel.title = 'Brain';
     fillBrainSelect(sel, r.brainKey);
     sel.onchange = () => { r.brainKey = sel.value; };
-    const drv = document.createElement('button');
-    drv.className = r.driver ? 'on' : '';
-    drv.textContent = '🎮';
-    drv.title = 'Designate as the tank you drive (H in battle)';
-    drv.onclick = () => {
-      const on = !r.driver;
-      roster.forEach(x => x.driver = false);
-      r.driver = on;
-      renderRoster();
-    };
     const rm = document.createElement('button');
     rm.className = 'rm'; rm.textContent = '✕';
     rm.title = roster.length <= MIN_TANKS ? 'Need at least 2 tanks' : 'Remove tank';
@@ -152,7 +140,7 @@ function renderRoster(){
       renderRoster();
       hooks.onPreview && hooks.onPreview();
     };
-    row.append(dot, name, sel, drv, rm);
+    row.append(dot, name, sel, rm);
     rosterEl.appendChild(row);
   });
   addBtn.disabled = roster.length >= MAX_TANKS;

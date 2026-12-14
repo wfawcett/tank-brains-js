@@ -1,4 +1,4 @@
-import { ARENA, HALF, spawnList, genObstacles } from './arena.js';
+import { ARENA, HALF, spawnList, genObstacles, RING_R } from './arena.js';
 import { diff, clamp, dist, normAngle, avoidObstacles } from './brains.js';
 
 export const DT = 1/60;
@@ -29,7 +29,7 @@ function losBlocked(x0, z0, x1, z1, obstacles){
   return false;
 }
 
-// roster: [{ name, team (index into TEAMS), makeBrain: () => brainObj, human }]
+// roster: [{ name, team (index into TEAMS), makeBrain: () => brainObj }]
 export function newMatch(seed, roster){
   const spawns = spawnList(roster.length);
   const obstacles = genObstacles(seed, spawns);
@@ -44,7 +44,7 @@ export function newMatch(seed, roster){
       speed: 0, turretHeading: toC,
       radarHeading: toC + (i % 2 ? 1.2 : -1.2),
       health: HP_MAX, energy: ENERGY_MAX, cooldown: 0,
-      alive: true, kills: 0, human: false, brainErrors: 0, impactCd: 0,
+      alive: true, kills: 0, brainErrors: 0, impactCd: 0,
       brain: r.makeBrain ? r.makeBrain() : null,
       lastIntent: '', mesh: null, turret: null,
     };
@@ -77,13 +77,19 @@ function impactDamage(st, s, v){
 
 function collide(s, st){
   const m = TANK_R + 6;
-  let hitWall = false;
+  let hitWall = false, impact = 0;
   if (s.x < -HALF + m){ s.x = -HALF + m; hitWall = true; }
   if (s.x >  HALF - m){ s.x =  HALF - m; hitWall = true; }
   if (s.z < -HALF + m){ s.z = -HALF + m; hitWall = true; }
   if (s.z >  HALF - m){ s.z =  HALF - m; hitWall = true; }
   if (hitWall) s.speed *= 0.4;
-  let impact = 0;
+  // solid boulder ring: clamp tank center to the circle (impact = crash damage)
+  const rr = Math.hypot(s.x, s.z);
+  if (rr > RING_R && rr > 0.001){
+    impact = Math.max(impact, Math.abs(s.speed));
+    s.x *= RING_R/rr; s.z *= RING_R/rr;
+    s.speed *= 0.4;
+  }
   for (const o of st.obstacles){
     const minD = TANK_R + o.r*0.82;
     const dx = s.x - o.x, dz = s.z - o.z, d = Math.hypot(dx, dz);
@@ -133,7 +139,7 @@ function checkWin(st){
   }
 }
 
-export function step(st, humanInput){
+export function step(st){
   if (st.over) return;
   st.time += DT;
   if (st.time >= TIME_LIMIT){
@@ -156,17 +162,7 @@ export function step(st, humanInput){
         .sort((a, b) => a.distance - b.distance),
       radar: sense(st, s, st.obstacles),
     };
-    if (s.human && humanInput){
-      const hi = humanInput;
-      c.speed = hi.throttle;
-      if (hi.turn) c.heading = s.heading + hi.turn*0.9;
-      if (hi.aim){
-        c.turretHeading = Math.atan2(hi.aim.z - s.z, hi.aim.x - s.x);
-        c.radarHeading = c.turretHeading;
-      }
-      c.fire = hi.fire ? 1 : 0;
-      c.intent = 'you!';
-    } else if (s.brain){
+    if (s.brain){
       try {
         s.brain.tick(sensors, c, { diff, clamp, dist, normAngle, TAU: Math.PI*2 });
         avoidObstacles(sensors, c, { diff, clamp, dist });
@@ -217,8 +213,7 @@ export function step(st, humanInput){
     sh.x += Math.cos(sh.heading)*SHELL_SPEED*DT;
     sh.z += Math.sin(sh.heading)*SHELL_SPEED*DT;
     let dead = false;
-    const m = TANK_R + 6;
-    if (sh.x < -HALF || sh.x > HALF || sh.z < -HALF || sh.z > HALF){
+    if (Math.hypot(sh.x, sh.z) > RING_R + 6 || sh.x < -HALF || sh.x > HALF || sh.z < -HALF || sh.z > HALF){
       if (st.fx) st.fx.onExplode(sh.x, sh.z, 0.5);
       dead = true;
     }

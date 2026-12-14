@@ -34,24 +34,23 @@ canvas{display:block}
   <button id="btnRestart">Restart</button>
   <button id="btnNew">New game</button>
   <select id="selSpeed"><option>1×</option><option>2×</option><option>4×</option></select>
-  <button id="btnDrive" disabled title="Designate a driver in Setup">🎮 Drive (H)</button>
   <button id="btnCam">Overview (Esc)</button>
   <span id="chip"></span>
 </div>
 <canvas id="mm" width="200" height="200" style="display:none"></canvas>
 <div id="cards" style="display:none"></div>
 <div id="banner"><div class="box"><h1 id="bnTxt"></h1><button id="btnAgain">Play again</button><button id="btnNew2">New game</button><button id="btnSetup2">⚙ Setup</button></div></div>
-<div id="hint" style="display:none">Click a tank or its stats card to lock on · 1-5 jump · Esc / Overview button returns · H drive · WASD move · mouse aim · click/Space fire</div>
+<div id="hint" style="display:none">Click a tank or its stats card to lock on · 1-5 jump · Esc / Overview button returns</div>
 <script type="module">
 import * as THREE from 'three';
 import { buildEnv, height as heightY } from './env.js';
 import { buildProps } from './props.js';
-import { buildObstacles } from './arena.js';
+import { buildObstacles, RING_R } from './arena.js';
 import { makeTank, headingToRotY } from './tanks.js';
 import { buildEffects } from './effects.js';
 import { newMatch, step, DT, TIME_LIMIT, TEAMS, TANK_R } from './sim.js';
 import { BRAIN_LIB, loadCustoms, compileCustom, pushRecent } from './brains.js';
-import { initGarage, garageShow, getRoster, getDriverIdx } from './setup.js';
+import { initGarage, garageShow, getRoster } from './setup.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setSize(innerWidth, innerHeight);
@@ -106,9 +105,7 @@ const fx = buildEffects(scene);
 
 // ---- match state ----
 let seed = 12345, match = null, paused = false, speedMult = 1, acc = 0;
-let phase = 'setup', driveMode = false, chaseIdx = -1;
-const humanInput = { throttle: 0, turn: 0, aim: null, fire: false };
-const keys = {};
+let phase = 'setup', chaseIdx = -1;
 
 function brainFactoryFor(entry){
   const lib = BRAIN_LIB.find(b => b.key === entry.brainKey);
@@ -128,8 +125,6 @@ function rebuild(){
   })));
   match.fx = fx;
   fx.reset();
-  const di = getDriverIdx();
-  if (di >= 0 && match.tanks[di]) match.tanks[di].human = driveMode;
   match.obstacleGroup = buildObstacles(scene, match.obstacles);
   for (const t of match.tanks){
     const { group, turret } = makeTank(t.color);
@@ -150,38 +145,18 @@ function setHudVisible(v){
 
 function startBattle(){
   phase = 'battle';
-  driveMode = false;
   for (const r of getRoster()) pushRecent(r.brainKey);
   garageShow(false);
   setHudVisible(true);
   rebuild();
-  updateDriveBtn();
 }
 
 function backToSetup(){
   phase = 'setup';
-  driveMode = false;
   garageShow(true);
   setHudVisible(false);
   document.getElementById('banner').style.display = 'none';
   rebuild();
-  updateDriveBtn();
-}
-
-function updateDriveBtn(){
-  const b = document.getElementById('btnDrive');
-  const di = getDriverIdx();
-  if (phase === 'battle' && di >= 0 && match && match.tanks[di]){
-    b.disabled = false;
-    b.title = 'Take / hand back manual control';
-    b.textContent = `${driveMode ? '🤖 Auto' : '🎮 Drive'} ${match.tanks[di].name} (H)`;
-    b.classList.toggle('on', driveMode);
-  } else {
-    b.disabled = true;
-    b.title = 'Designate a driver in Setup (🎮 on a tank row)';
-    b.textContent = '🎮 Drive (H)';
-    b.classList.remove('on');
-  }
 }
 
 // ---- cards ----
@@ -206,10 +181,10 @@ function updateCards(){
   for (const t of match.tanks){
     const d = t.card; if (!d) continue;
     d.className = 'card' + (t.alive ? '' : ' dead');
-    d.querySelector('[data-br]').textContent = t.human ? 'human' : (t.brain ? t.brain.name : '—');
+    d.querySelector('[data-br]').textContent = t.brain ? t.brain.name : '—';
     const b = d.querySelector('[data-b]');
-    b.textContent = t.human ? 'YOU' : 'AI';
-    b.className = 'badge' + (t.human ? ' you' : '');
+    b.textContent = 'AI';
+    b.className = 'badge';
     d.querySelector('[data-hp]').style.width = Math.max(0, t.health) + '%';
     d.querySelector('[data-en]').style.width = t.energy + '%';
     d.querySelector('[data-st]').textContent = t.alive
@@ -224,6 +199,8 @@ function drawMinimap(){
   mm.clearRect(0,0,200,200);
   mm.fillStyle = '#181812'; mm.beginPath(); mm.arc(100,100,100,0,7); mm.fill();
   const S = 200/1400, ox = x => 100 + x*S, oz = z => 100 + z*S;
+  mm.strokeStyle = '#8a8172'; mm.lineWidth = 3;                    // solid boulder ring
+  mm.beginPath(); mm.arc(100,100,RING_R*S,0,7); mm.stroke();
   for (const o of match.obstacles){
     mm.fillStyle = o.type === 'tree' ? '#44562e' : '#6e675c';
     mm.beginPath(); mm.arc(ox(o.x), oz(o.z), Math.max(2, o.r*S), 0, 7); mm.fill();
@@ -245,25 +222,17 @@ function drawMinimap(){
 
 // ---- input ----
 addEventListener('keydown', e => {
-  keys[e.code] = true;
   if (phase !== 'battle') return;
   if (e.code === 'KeyP') togglePause();
-  if (e.code === 'KeyH') toggleDrive();
   if (e.code === 'Escape') setChase(-1);
   if (/^Digit[1-5]$/.test(e.code)){
     const i = +e.code.slice(5) - 1;
     if (match && i < match.tanks.length) setChase(i);
   }
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
 const mouse = new THREE.Vector2();
 const ray = new THREE.Raycaster();
-const ground = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
-addEventListener('mousemove', e => {
-  mouse.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1);
-});
 renderer.domElement.addEventListener('click', e => {
-  if (driveMode){ humanInput.fire = true; return; }
   mouse.set(e.clientX/innerWidth*2 - 1, -(e.clientY/innerHeight)*2 + 1);
   ray.setFromCamera(mouse, camera);
   const meshes = match.tanks.filter(t => t.alive).map(t => t.mesh);
@@ -275,24 +244,13 @@ renderer.domElement.addEventListener('click', e => {
     if (i >= 0) setChase(i);
   } else setChase(-1);
 });
-addEventListener('mouseup', () => { humanInput.fire = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; humanInput.fire = false; });
 
 function togglePause(){ paused = !paused; document.getElementById('btnPause').textContent = paused ? 'Play' : 'Pause'; }
-function toggleDrive(){
-  const di = getDriverIdx();
-  if (phase !== 'battle' || di < 0 || !match.tanks[di]) return;
-  driveMode = !driveMode;
-  match.tanks[di].human = driveMode;
-  if (!driveMode) humanInput.fire = false;
-  updateDriveBtn();
-}
 function setChase(i){
   chaseIdx = i;
   document.getElementById('btnCam').textContent = i >= 0 ? `Chasing ${match.tanks[i].name} (Esc)` : 'Overview (Esc)';
 }
 document.getElementById('btnPause').onclick = togglePause;
-document.getElementById('btnDrive').onclick = toggleDrive;
 document.getElementById('btnCam').onclick = () => setChase(-1);
 document.getElementById('btnRestart').onclick = () => rebuild();
 document.getElementById('btnNew').onclick = () => { seed = Math.floor(Math.random()*1e9); backToSetup(); };
@@ -310,7 +268,6 @@ initGarage({
 });
 garageShow(true);
 rebuild();                                  // preview tanks parked in the scene
-updateDriveBtn();
 const clock = new THREE.Clock();
 const chip = document.getElementById('chip');
 let cardT = 0;
@@ -320,16 +277,7 @@ function loop(){
     acc += dt*speedMult;
     let n = 0;
     while (acc >= DT && n < 8){
-      // human input snapshot
-      humanInput.throttle = (keys.KeyW || keys.ArrowUp ? 1 : 0) + (keys.KeyS || keys.ArrowDown ? -1 : 0);
-      humanInput.turn = (keys.KeyD || keys.ArrowRight ? 1 : 0) + (keys.KeyA || keys.ArrowLeft ? -1 : 0);
-      if (keys.Space) humanInput.fire = true;
-      if (driveMode){
-        ray.setFromCamera(mouse, camera);
-        const p = new THREE.Vector3();
-        if (ray.ray.intersectPlane(ground, p)) humanInput.aim = { x: p.x, z: p.z };
-      } else humanInput.aim = null;
-      step(match, humanInput);
+      step(match);
       acc -= DT; n++;
     }
     if (n >= 8) acc = 0;
