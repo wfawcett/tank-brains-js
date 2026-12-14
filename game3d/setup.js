@@ -2,6 +2,7 @@
 // recently used / your own), then hit BATTLE!
 import { TEAMS } from './sim.js';
 import { BRAIN_LIB, loadCustoms, saveCustoms, loadRecent, compileCustom, BRAIN_TEMPLATE } from './brains.js';
+import { createCodeEditor } from './edkit.js';
 
 const MAX_TANKS = 5, MIN_TANKS = 2;
 const DEF_BRAINS = ['b:seek', 'b:camper', 'b:dodger', 'b:rusher'];
@@ -39,12 +40,11 @@ const CSS = `
 #grBattle:hover{filter:brightness(1.15)}
 #editor{position:absolute;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:#000a}
 #editor.show{display:flex}
-#editor .box{width:700px;max-width:94vw;max-height:92vh;display:flex;flex-direction:column;background:#14181f;border:1px solid #4a515a;border-radius:12px;padding:16px 18px;color:#e8e2d2}
+#editor .box{width:min(880px,94vw);height:88vh;display:flex;flex-direction:column;background:#14181f;border:1px solid #4a515a;border-radius:12px;padding:16px 18px;color:#e8e2d2}
 #editor h2{margin:0 0 8px;font-size:16px}
 #editor .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 #editor .spacer{flex:1}
 #editor input.name{flex:1;background:#0e1116;border:1px solid #3a4149;color:#eee;border-radius:6px;padding:6px 8px;font-size:13px}
-#editor textarea{min-height:300px;background:#0e1116;color:#cfe3cf;border:1px solid #3a4149;border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace;resize:vertical;white-space:pre;overflow:auto}
 #editor button{background:#1d232b;color:#e8e2d2;border:1px solid #555;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
 #editor button:hover{background:#333}
 #edErr{color:#e88;margin:0 0 8px;font-size:12px;white-space:pre-wrap}
@@ -177,7 +177,7 @@ function fillBrainSelect(sel, current){
 }
 
 // ---- custom brain editor ----
-let editorEl, edCode, edName, edErr;
+let editorEl, ed, edName, edErr;
 function buildEditor(){
   editorEl = document.createElement('div');
   editorEl.id = 'editor';
@@ -188,7 +188,7 @@ function buildEditor(){
       <span class="spacer"></span>
       <button id="edTemplate">Reset to template</button>
     </div>
-    <textarea id="edCode" spellcheck="false"></textarea>
+    <div id="edSlot"></div>
     <pre id="edErr"></pre>
     <div class="row">
       <button id="edSave">💾 Save brain</button>
@@ -197,17 +197,18 @@ function buildEditor(){
     </div>
   </div>`;
   document.body.appendChild(editorEl);
-  edCode = editorEl.querySelector('#edCode');
+  ed = createCodeEditor();
+  editorEl.querySelector('#edSlot').replaceWith(ed.root);
   edName = editorEl.querySelector('#edName');
   edErr = editorEl.querySelector('#edErr');
-  editorEl.querySelector('#edTemplate').onclick = () => { edCode.value = BRAIN_TEMPLATE; edErr.textContent = ''; };
+  editorEl.querySelector('#edTemplate').onclick = () => { ed.setCode(BRAIN_TEMPLATE); edErr.textContent = ''; };
   editorEl.querySelector('#edClose').onclick = () => editorEl.classList.remove('show');
   editorEl.querySelector('#edSave').onclick = () => {
     try {
-      compileCustom(edCode.value);                       // validate before saving
+      compileCustom(ed.getCode());                       // validate before saving
       const customs = loadCustoms();
       const id = 'c' + Date.now().toString(36);
-      customs[id] = { name: edName.value.trim() || 'My Brain', code: edCode.value };
+      customs[id] = { name: edName.value.trim() || 'My Brain', code: ed.getCode() };
       saveCustoms(customs);
       edErr.textContent = '';
       editorEl.classList.remove('show');
@@ -219,6 +220,6 @@ function buildEditor(){
 }
 function openEditor(){
   edErr.textContent = '';
-  if (!edCode.value) edCode.value = BRAIN_TEMPLATE;
+  if (!ed.getCode()) ed.setCode(BRAIN_TEMPLATE);
   editorEl.classList.add('show');
 }
