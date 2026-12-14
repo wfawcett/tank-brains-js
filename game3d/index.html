@@ -355,6 +355,27 @@ if (new URLSearchParams(location.search).has('debug')){
     if (samples.length > 600) samples.shift();
     dbg.textContent = JSON.stringify(samples);
   }, 200);
+  // light-state sampler: enumerate every light in the scene so we can see
+  // exactly which one changes when the screen goes dark
+  const dbgL = document.createElement('pre');
+  dbgL.id = '__lights';
+  dbgL.style.display = 'none';
+  document.body.appendChild(dbgL);
+  setInterval(() => {
+    if (phase !== 'battle') return;
+    const lights = [];
+    scene.traverse(o => {
+      if (o.isLight) lights.push([o.type, o.visible ? 1 : 0, +o.intensity.toFixed(1), o.color.getHexString()].join(','));
+    });
+    dbgL.textContent = JSON.stringify({
+      t: match ? +match.time.toFixed(1) : -1,
+      a: match ? match.tanks.filter(t => t.alive).length : -1,
+      exp: renderer.toneMappingExposure,
+      cam: [camera.position.x, camera.position.y, camera.position.z].map(v => Math.round(v)),
+      n: lights.length,
+      lights,
+    });
+  }, 250);
 }
 addEventListener('resize', () => {
   fitOverview();

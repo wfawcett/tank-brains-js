@@ -133,7 +133,7 @@ export function buildEffects(scene){
       explode(x, height(x, z), z, scale);
     },
     onKill(t, killer){
-      explode(t.x, t.z, 1.6);
+      explode(t.x, height(t.x, t.z), t.z, 1.6);
       const q = free(ring);
       if (q){
         q.life = q.ttl = 0.3; q.grow = 280; q.vx = q.vy = q.vz = 0;
