@@ -349,6 +349,12 @@ export function pushRecent(key){
     localStorage.setItem(LS_RECENT, JSON.stringify(r.slice(0, 8)));
   } catch {}
 }
+export function removeRecent(key){
+  try {
+    const r = loadRecent().filter(k => k !== key);
+    localStorage.setItem(LS_RECENT, JSON.stringify(r));
+  } catch {}
+}
 
 // Compile user code; must define `const brain = { name, tick(s, c, u){...} }`.
 export function compileCustom(code){

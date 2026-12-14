@@ -1,7 +1,7 @@
 // Setup garage: pick 2–5 tanks, give each a brain (built-in / AI-generated /
 // recently used / your own), then hit BATTLE!
 import { TEAMS } from './sim.js';
-import { BRAIN_LIB, loadCustoms, saveCustoms, loadRecent, compileCustom, BRAIN_TEMPLATE } from './brains.js';
+import { BRAIN_LIB, loadCustoms, saveCustoms, loadRecent, removeRecent, compileCustom, BRAIN_TEMPLATE } from './brains.js';
 import { createCodeEditor } from './edkit.js';
 
 const MAX_TANKS = 5, MIN_TANKS = 2;
@@ -48,6 +48,26 @@ const CSS = `
 #editor button{background:#1d232b;color:#e8e2d2;border:1px solid #555;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
 #editor button:hover{background:#333}
 #edErr{color:#e88;margin:0 0 8px;font-size:12px;white-space:pre-wrap}
+#mgr{position:absolute;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:#000a}
+#mgr.show{display:flex}
+#mgr .box{width:min(600px,94vw);max-height:88vh;display:flex;flex-direction:column;background:#14181f;border:1px solid #4a515a;border-radius:12px;padding:16px 18px;color:#e8e2d2}
+#mgr h2{margin:0 0 4px;font-size:16px}
+#mgr .sub2{color:#9aa4ae;font-size:12px;margin-bottom:10px}
+#mgrList{overflow:auto;min-height:0}
+#mgr h3{margin:12px 0 5px;font-size:11px;color:#9aa4ae;text-transform:uppercase;letter-spacing:1px}
+#mgr h3:first-child{margin-top:0}
+.mrow{display:flex;gap:8px;align-items:center;background:#0e1116;border:1px solid #2a313a;border-radius:7px;padding:7px 10px;margin-bottom:6px}
+.mrow .nm{font-size:13px;flex:none}
+.mrow .desc{color:#78848f;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mrow .spacer{flex:1}
+.mrow .badge{background:#2a313a;color:#9aa4ae;border-radius:4px;padding:1px 6px;font-size:10.5px;flex:none}
+.mrow button{background:#1d232b;color:#e8e2d2;border:1px solid #555;border-radius:6px;padding:4px 9px;cursor:pointer;font-size:12px;flex:none}
+.mrow button:hover{background:#333}
+.mrow button.danger.arm{background:#5c1e1e;border-color:#d85050}
+#mgr .row{display:flex;gap:8px;align-items:center;margin-top:12px}
+#mgr .row .spacer{flex:1}
+#mgr .row button{background:#1d232b;color:#e8e2d2;border:1px solid #555;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
+#mgr .row button:hover{background:#333}
 `;
 export function initGarage(h){
   hooks = h;
@@ -64,6 +84,7 @@ export function initGarage(h){
     <div class="actions">
       <button id="grAdd">+ Add tank</button>
       <button id="grNewBrain">🧠 Create a brain…</button>
+      <button id="grManage" title="Edit, duplicate or delete your brains">🗂 Manage brains…</button>
       <span class="spacer"></span>
       <label class="seedlab">Seed <input id="grSeed" type="number" min="1"></label>
       <button id="grDice" title="Random seed">🎲</button>
@@ -89,9 +110,11 @@ export function initGarage(h){
     seedIn.value = seed;
     hooks.onSeed && hooks.onSeed(seed);
   };
-  overlayEl.querySelector('#grNewBrain').onclick = openEditor;
+  overlayEl.querySelector('#grNewBrain').onclick = () => openEditor(null);
+  overlayEl.querySelector('#grManage').onclick = () => { renderManager(); mgrEl.classList.add('show'); };
 
   buildEditor();
+  buildManager();
   renderRoster();
 }
 
@@ -176,13 +199,13 @@ function fillBrainSelect(sel, current){
   if (sel.value !== current && sel.options.length) sel.value = sel.options[0].value;
 }
 
-// ---- custom brain editor ----
-let editorEl, ed, edName, edErr;
+// ---- custom brain editor (create or edit) ----
+let editorEl, ed, edName, edErr, edTitle, edEditId = null;
 function buildEditor(){
   editorEl = document.createElement('div');
   editorEl.id = 'editor';
   editorEl.innerHTML = `<div class="box">
-    <h2>🧠 Create a brain</h2>
+    <h2 id="edTitle">🧠 Create a brain</h2>
     <div class="row">
       <input class="name" id="edName" value="My Brain" maxlength="18" title="Brain name">
       <span class="spacer"></span>
@@ -201,25 +224,139 @@ function buildEditor(){
   editorEl.querySelector('#edSlot').replaceWith(ed.root);
   edName = editorEl.querySelector('#edName');
   edErr = editorEl.querySelector('#edErr');
+  edTitle = editorEl.querySelector('#edTitle');
   editorEl.querySelector('#edTemplate').onclick = () => { ed.setCode(BRAIN_TEMPLATE); edErr.textContent = ''; };
   editorEl.querySelector('#edClose').onclick = () => editorEl.classList.remove('show');
   editorEl.querySelector('#edSave').onclick = () => {
     try {
       compileCustom(ed.getCode());                       // validate before saving
       const customs = loadCustoms();
-      const id = 'c' + Date.now().toString(36);
+      // editing an existing brain keeps its id (so tanks using it stay linked);
+      // a deleted-in-the-meantime id falls back to creating a new brain
+      const id = edEditId && customs[edEditId] ? edEditId : 'c' + Date.now().toString(36);
       customs[id] = { name: edName.value.trim() || 'My Brain', code: ed.getCode() };
       saveCustoms(customs);
       edErr.textContent = '';
       editorEl.classList.remove('show');
       renderRoster();                                    // appear in every tank's select
+      if (mgrEl.classList.contains('show')) renderManager();
     } catch (e){
       edErr.textContent = 'Error: ' + e.message;
     }
   };
 }
-function openEditor(){
+// existing: null to create, or { key, name } of a saved custom brain to edit
+function openEditor(existing){
   edErr.textContent = '';
-  if (!ed.getCode()) ed.setCode(BRAIN_TEMPLATE);
+  edEditId = existing ? existing.key : null;
+  edTitle.textContent = existing ? '✏ Edit brain' : '🧠 Create a brain';
+  edName.value = existing ? existing.name : 'My Brain';
+  if (existing){
+    const c = loadCustoms()[existing.key];
+    ed.setCode(c ? c.code : BRAIN_TEMPLATE);
+  } else if (!ed.getCode()){
+    ed.setCode(BRAIN_TEMPLATE);
+  }
   editorEl.classList.add('show');
+}
+
+// ---- brain manager: browse the library, edit / duplicate / delete custom brains ----
+let mgrEl;
+function buildManager(){
+  mgrEl = document.createElement('div');
+  mgrEl.id = 'mgr';
+  mgrEl.innerHTML = `<div class="box">
+    <h2>🗂 Brain library</h2>
+    <div class="sub2">Edit, duplicate or delete your own brains. Built-in and AI-generated brains are fixed.</div>
+    <div id="mgrList"></div>
+    <div class="row">
+      <button id="mgrNew">🧠 New brain…</button>
+      <span class="spacer"></span>
+      <button id="mgrClose">Close</button>
+    </div>
+  </div>`;
+  document.body.appendChild(mgrEl);
+  mgrEl.querySelector('#mgrNew').onclick = () => { mgrEl.classList.remove('show'); openEditor(null); };
+  mgrEl.querySelector('#mgrClose').onclick = () => mgrEl.classList.remove('show');
+}
+function renderManager(){
+  const list = mgrEl.querySelector('#mgrList');
+  list.innerHTML = '';
+  const customs = loadCustoms();
+  const recent = new Set(loadRecent());
+  const groups = { 'Built-in': [], 'AI-generated': [], 'My brains': [] };
+  for (const b of BRAIN_LIB)
+    groups[b.tag].push({ key: b.key, name: b.name, desc: b.desc || '' });
+  for (const [k, c] of Object.entries(customs))
+    groups['My brains'].push({ key: k, name: c.name, desc: 'your custom brain', custom: true });
+  for (const [g, items] of Object.entries(groups)){
+    if (!items.length) continue;
+    const h = document.createElement('h3');
+    h.textContent = g;
+    list.appendChild(h);
+    for (const it of items) list.appendChild(mgrRow(it, recent));
+  }
+}
+function mgrRow(it, recent){
+  const row = document.createElement('div');
+  row.className = 'mrow';
+  const nm = document.createElement('span');
+  nm.className = 'nm'; nm.textContent = it.name; nm.title = it.desc || '';
+  row.appendChild(nm);
+  if (recent.has(it.key)){
+    const b = document.createElement('span');
+    b.className = 'badge'; b.textContent = 'recent';
+    row.appendChild(b);
+  }
+  if (it.desc){
+    const d = document.createElement('span');
+    d.className = 'desc'; d.textContent = it.desc;
+    row.appendChild(d);
+  }
+  const sp = document.createElement('span');
+  sp.className = 'spacer';
+  row.appendChild(sp);
+  if (!it.custom) return row;
+  const edit = document.createElement('button');
+  edit.textContent = '✏ Edit'; edit.title = 'Edit code and name';
+  edit.onclick = () => { mgrEl.classList.remove('show'); openEditor(it); };
+  const dup = document.createElement('button');
+  dup.textContent = '⧉ Duplicate'; dup.title = 'Make a copy you can edit';
+  dup.onclick = () => duplicateBrain(it);
+  const del = document.createElement('button');
+  del.textContent = '🗑 Delete'; del.className = 'danger'; del.title = 'Delete this brain';
+  let armed = false, timer = 0;
+  del.onclick = () => {
+    if (!armed){                                    // two-step confirm, no native dialog
+      armed = true;
+      del.textContent = 'Sure?';
+      del.classList.add('arm');
+      timer = setTimeout(() => { armed = false; del.textContent = '🗑 Delete'; del.classList.remove('arm'); }, 2500);
+      return;
+    }
+    clearTimeout(timer);
+    deleteBrain(it.key);
+  };
+  row.append(edit, dup, del);
+  return row;
+}
+function duplicateBrain(it){
+  const customs = loadCustoms();
+  const src = customs[it.key];
+  if (!src) return;
+  const id = 'c' + Date.now().toString(36);
+  customs[id] = { name: (src.name + ' copy').slice(0, 18), code: src.code };
+  saveCustoms(customs);
+  renderManager();
+  renderRoster();
+}
+function deleteBrain(key){
+  const customs = loadCustoms();
+  delete customs[key];
+  saveCustoms(customs);
+  removeRecent(key);
+  for (const r of roster)                          // tanks using it fall back to the default
+    if (r.brainKey === key) r.brainKey = 'b:seek';
+  renderManager();
+  renderRoster();
 }
