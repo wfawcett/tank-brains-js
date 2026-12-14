@@ -66,7 +66,7 @@ const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 1, 9000);
 // overview framing: base direction scaled at runtime so the full 1400x1400
 // arena fits the frustum at any window aspect
 const OV_TGT = new THREE.Vector3(0, 0, 0);
-const OV_POS = new THREE.Vector3(0, 850, 1200);
+const OV_POS = new THREE.Vector3(0, 650, 1250);   // shallower pitch: keeps a sky band in frame for the aurora
 const OV_DIR = OV_POS.clone().normalize();
 const OV_DIST = OV_POS.length();
 const OV_CORNERS = [[-700,-700],[700,-700],[-700,700],[700,700]];
@@ -307,6 +307,7 @@ function loop(){
   }
   fx.update(dt, match);
   for (const c of env.clouds){ c.position.x += dt*7; if (c.position.x > 3200) c.position.x = -3200; }
+  env.uTime.value += dt;                          // aurora drifts in the sky shader
   // camera: chase when locked, otherwise glide back to the overview framing
   const k = 1 - Math.exp(-5*dt);
   if (chaseIdx >= 0 && match.tanks[chaseIdx].alive){

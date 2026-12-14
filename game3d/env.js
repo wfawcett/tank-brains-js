@@ -118,12 +118,57 @@ function mountainGeo(r, h, seed){
 }
 export function buildEnv(scene, camera){
   camera.updateMatrixWorld();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 12), new THREE.ShaderMaterial({
+  const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, fog: false, depthWrite: false,
-    uniforms: { top: { value: new THREE.Color(0x141a3d) }, bot: { value: new THREE.Color(0xd5763c) } },
+    uniforms: {
+      top: { value: new THREE.Color(0x141a3d) }, bot: { value: new THREE.Color(0xd5763c) },
+      uTime: { value: 0 },
+    },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: 'varying vec3 vP; uniform vec3 top; uniform vec3 bot; void main(){ float h = normalize(vP).y; float t = smoothstep(-0.02, 0.13, h); vec3 c = mix(bot, top, pow(t, 0.5)); gl_FragColor = vec4(c,1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
-  }));
+    fragmentShader: `
+      varying vec3 vP;
+      uniform vec3 top; uniform vec3 bot; uniform float uTime;
+      float h1(float n){ return fract(sin(n)*43758.5453123); }
+      float nse(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f*f*(3.0-2.0*f);
+        float a = h1(dot(i, vec2(127.1, 311.7)));
+        float b = h1(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)));
+        float c = h1(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)));
+        float d = h1(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7)));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+      float fbm(vec2 p){
+        float v = 0.0, amp = 0.55;
+        for (int k = 0; k < 3; k++){ v += amp*nse(p); p = p*2.13 + 17.0; amp *= 0.5; }
+        return v;
+      }
+      void main(){
+        vec3 dir = normalize(vP);
+        float el = dir.y;
+        float t = smoothstep(-0.02, 0.13, el);
+        vec3 c = mix(bot, top, pow(t, 0.5));
+        // aurora borealis: shimmering curtains hanging in the upper sky
+        float band = smoothstep(0.045, 0.11, el) * (1.0 - smoothstep(0.26, 0.38, el));
+        if (band > 0.003){
+          float tt = uTime * 0.06;
+          float az = atan(dir.z, dir.x);
+          vec2 cir = vec2(cos(az), sin(az)) * 2.6;    // circle coords: seamless all the way around
+          float curtain = fbm(cir + vec2(tt, el*2.2 - tt*0.7));
+          curtain = pow(max(curtain, 0.0), 2.4);
+          float rays = nse(cir*3.4 + vec2(tt*2.2 + curtain*2.5, el*3.0));
+          rays = pow(rays, 3.0);
+          float a = band * (curtain*0.8 + rays*1.1);
+          vec3 lo = vec3(0.18, 0.95, 0.50);           // green base
+          vec3 hi = vec3(0.50, 0.28, 0.90);           // violet tops
+          c += mix(lo, hi, smoothstep(0.08, 0.30, el)) * a * 0.55;
+        }
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(4200, 24, 12), skyMat);
   scene.add(sky);
   // low sun already set — just a bruised afterglow on the horizon
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -180,5 +225,5 @@ export function buildEnv(scene, camera){
       scene.add(km);
     }
   }
-  return { clouds };
+  return { clouds, uTime: skyMat.uniforms.uTime };
 }
