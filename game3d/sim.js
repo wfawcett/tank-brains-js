@@ -4,7 +4,7 @@ import { diff, clamp, dist, normAngle, avoidObstacles } from './brains.js';
 export const DT = 1/60;
 export const TANK_R = 20, MAX_SPEED = 150, ACCEL = 320;
 export const TURN_RATE = 1.6, TURRET_RATE = 3.2, RADAR_RATE = 3.6;
-export const RADAR_RANGE = 430, FOV = 1.0;
+export const RADAR_RANGE = 645, FOV = 1.0;
 export const SHELL_SPEED = 480, FIRE_CD = 0.4;
 export const ENERGY_MAX = 100, REGEN = 14;
 export const HP_MAX = 100, TIME_LIMIT = 150;

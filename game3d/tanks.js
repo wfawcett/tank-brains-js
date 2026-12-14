@@ -69,7 +69,7 @@ export function makeTank(color){
   g.traverse(o => { if (o.isMesh){ o.castShadow = o.receiveShadow = true; } });
   // dusk flashlight: cone matches the sim's vision (sim.js FOV / RADAR_RANGE),
   // so whatever the light touches is exactly what the tank can sense
-  const spot = new THREE.SpotLight(0xffeecb, 4200, 480, 0.5, 0.42, 1.5);
+  const spot = new THREE.SpotLight(0xffeecb, 7000, 720, 0.5, 0.42, 1.5);
   spot.position.set(0, 4, 3);
   const spotTgt = new THREE.Object3D();
   spotTgt.position.set(0, -8, 240);            // aims slightly down the barrel line

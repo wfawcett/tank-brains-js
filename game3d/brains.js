@@ -362,7 +362,7 @@ export function compileCustom(code){
 
 export const BRAIN_TEMPLATE = `// Your brain — you are the engineer!
 // It's dusk: your flashlight IS your sensor. You only see enemies inside the
-// cone your TURRET points at (~57° wide, ~430 range), so sweep the turret.
+// cone your TURRET points at (~57° wide, ~645 range), so sweep the turret.
 // sensors: { t, dt, health, energy, speed, x, z, heading, turretHeading, radarHeading,
 //            arena:{width,height}, self:{id,name,color},
 //            radar:[{ id, name, x, z, distance, heading, health }],  // lit enemies, nearest first
