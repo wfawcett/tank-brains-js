@@ -88,7 +88,7 @@ export function initGarage(h){
   overlayEl = document.createElement('div');
   overlayEl.id = 'setup';
   overlayEl.innerHTML = `<div class="panel">
-    <h1>⚔ TANK BATTLE 3D</h1>
+    <h1>⚔ TankBrains.js</h1>
     <div class="sub">Assemble up to ${MAX_TANKS} tanks, give each one a brain, then battle!</div>
     <div id="grRoster"></div>
     <div class="actions">

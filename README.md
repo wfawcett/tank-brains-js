@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⚔ Tank Battle 3D
+# ⚔ TankBrains.js
 
 **A spectator tank battler where you don't drive — you program.**
 
@@ -8,7 +8,7 @@ Assemble up to five tanks, give each one a JavaScript AI *brain*, and watch them
 death across a seeded battlefield under a shimmering aurora. It's dusk, and every tank's
 flashlight **is** its sensor — so each brain only sees what it chooses to illuminate.
 
-<img src="screenshots/hero.png" alt="Tank Battle 3D — four AI tanks dueling across a seeded arena beneath an animated aurora" width="820">
+<img src="screenshots/hero.png" alt="TankBrains.js — four AI tanks dueling across a seeded arena beneath an animated aurora" width="820">
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 &nbsp;•&nbsp; *No build step · No install · Runs in your browser*

@@ -330,8 +330,8 @@ export const BRAIN_LIB = [
 ];
 
 // ---- user-created brains + recently used, persisted in localStorage ----
-const LS_CUSTOM = 'tankbattle3d.customBrains';
-const LS_RECENT = 'tankbattle3d.recentBrains';
+const LS_CUSTOM = 'tankbrains.customBrains';
+const LS_RECENT = 'tankbrains.recentBrains';
 
 export function loadCustoms(){
   try { return JSON.parse(localStorage.getItem(LS_CUSTOM)) || {}; } catch { return {}; }
