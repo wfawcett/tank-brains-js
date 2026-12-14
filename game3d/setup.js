@@ -2,7 +2,7 @@
 // recently used / your own), then hit BATTLE!
 import { TEAMS } from './sim.js';
 import { BRAIN_LIB, loadCustoms, saveCustoms, loadRecent, removeRecent, compileCustom, BRAIN_TEMPLATE } from './brains.js';
-import { createCodeEditor } from './edkit.js';
+import { createCodeEditor, highlightCode } from './edkit.js';
 
 const MAX_TANKS = 5, MIN_TANKS = 2;
 const DEF_BRAINS = ['b:seek', 'b:camper', 'b:dodger', 'b:rusher'];
@@ -68,6 +68,16 @@ const CSS = `
 #mgr .row .spacer{flex:1}
 #mgr .row button{background:#1d232b;color:#e8e2d2;border:1px solid #555;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
 #mgr .row button:hover{background:#333}
+#viewer{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:#000a}
+#viewer.show{display:flex}
+#viewer .box{width:min(880px,94vw);height:88vh;display:flex;flex-direction:column;background:#14181f;border:1px solid #4a515a;border-radius:12px;padding:16px 18px;color:#e8e2d2}
+#viewer h2{margin:0 0 4px;font-size:16px}
+#viewer .sub2{color:#9aa4ae;font-size:12px;margin-bottom:10px}
+#viewer pre{flex:1;min-height:0;overflow:auto;background:#0e1116;border:1px solid #3a4149;border-radius:8px;padding:12px 14px;margin:0 0 10px;font:13px/20px ui-monospace,Consolas,"Cascadia Code",Menlo,monospace;color:#cfe3cf;white-space:pre;tab-size:2}
+#viewer .row{display:flex;gap:8px;align-items:center}
+#viewer .row .spacer{flex:1}
+#viewer button{background:#1d232b;color:#e8e2d2;border:1px solid #555;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
+#viewer button:hover{background:#333}
 `;
 export function initGarage(h){
   hooks = h;
@@ -115,6 +125,7 @@ export function initGarage(h){
 
   buildEditor();
   buildManager();
+  buildViewer();
   renderRoster();
 }
 
@@ -316,6 +327,10 @@ function mgrRow(it, recent){
   const sp = document.createElement('span');
   sp.className = 'spacer';
   row.appendChild(sp);
+  const view = document.createElement('button');
+  view.textContent = '👁 View'; view.title = 'See the code this brain runs';
+  view.onclick = () => viewBrain(it);
+  row.appendChild(view);
   if (!it.custom) return row;
   const edit = document.createElement('button');
   edit.textContent = '✏ Edit'; edit.title = 'Edit code and name';
@@ -359,4 +374,46 @@ function deleteBrain(key){
     if (r.brainKey === key) r.brainKey = 'b:seek';
   renderManager();
   renderRoster();
+}
+
+// ---- read-only code viewer: every brain, library or custom, is real code ----
+let viewerEl, vwTitle, vwSub, vwCode;
+function buildViewer(){
+  viewerEl = document.createElement('div');
+  viewerEl.id = 'viewer';
+  viewerEl.innerHTML = `<div class="box">
+    <h2 id="vwTitle"></h2>
+    <div class="sub2" id="vwSub"></div>
+    <pre><code id="vwCode"></code></pre>
+    <div class="row">
+      <span class="spacer"></span>
+      <button id="vwClose">Close</button>
+    </div>
+  </div>`;
+  document.body.appendChild(viewerEl);
+  vwTitle = viewerEl.querySelector('#vwTitle');
+  vwSub = viewerEl.querySelector('#vwSub');
+  vwCode = viewerEl.querySelector('#vwCode');
+  viewerEl.querySelector('#vwClose').onclick = () => viewerEl.classList.remove('show');
+}
+function viewBrain(it){
+  let sub;
+  if (it.custom){
+    const c = loadCustoms()[it.key];
+    openViewer(it.name, 'Your code, exactly as saved.', c ? c.code : '');
+    return;
+  }
+  const lib = BRAIN_LIB.find(b => b.key === it.key);
+  const code = lib && lib.factory ? lib.factory.toString() : '// source unavailable';
+  sub = (it.desc ? it.desc + '. ' : '') +
+        'The actual JavaScript that runs, straight from brains.js — s = sensors, c = command, u = utils.';
+  openViewer(it.name, sub, code);
+}
+function openViewer(name, sub, code){
+  vwTitle.textContent = '👁 ' + name;
+  vwSub.textContent = sub;
+  vwCode.innerHTML = highlightCode(code);
+  viewerEl.scrollTop = 0;
+  viewerEl.querySelector('pre').scrollTop = 0;
+  viewerEl.classList.add('show');
 }

@@ -99,7 +99,7 @@ const CTX = {
 const HL_RX = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\b(0x[\da-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b|\b(const|let|var|function|return|if|else|for|while|of|in|new|class|extends|super|this|true|false|null|undefined|break|continue|switch|case|default|try|catch|finally|throw|typeof|instanceof|delete|void|do|async|await|yield|static)\b|\b(Math|Object|Array|JSON|console|String|Number|Boolean|Date|Map|Set|brain|isNaN|parseInt|parseFloat)\b|([A-Za-z_$][\w$]*)(?=\s*\()/g;
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function highlightCode(src){
+export function highlightCode(src){
   let out = '', last = 0, m;
   HL_RX.lastIndex = 0;
   while ((m = HL_RX.exec(src))){
