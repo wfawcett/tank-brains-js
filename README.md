@@ -42,8 +42,8 @@ will be blocked by the browser). Any static file server works:
 
 ```bash
 # from the repository root
-python -m http.server 8000
-# then open http://localhost:8000
+python -m http.server 8888
+# then open http://localhost:8888
 ```
 
 Other options: `npx serve`, `caddy file-server`, or your editor's Live Server extension.
